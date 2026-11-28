@@ -98,6 +98,8 @@ public sealed class Histogram : RunningStatisticBase<double, Histogram>, IEnumer
     }
 
 
+    public override long Nobs => _nobs;
+
     /// <summary>
     /// Gets the counts of values that are outside the bounds of the histogram bins.
     /// </summary>
@@ -141,8 +143,31 @@ public sealed class Histogram : RunningStatisticBase<double, Histogram>, IEnumer
     public bool EndsClosed { get; }
 
 
-    protected override long GetNobs() => _nobs;
+    /// <inheritdoc/>
+    /// <exception cref="ArgumentException">
+    /// Thrown when <paramref name="value"/> is NaN.
+    /// </exception>
+    public override void Fit(double value)
+    {
+        // Histogram edges may be infinite, so an infinite observation is a data point that
+        // belongs in the out-of-bounds counts. Only NaN is refused here.
+        Require.NotNaN(value);
+        UncheckedFit(value, 1);
+    }
 
+    /// <inheritdoc/>
+    public override void UncheckedFit(double value)
+    {
+        UncheckedFit(value, 1);
+    }
+
+    /// <inheritdoc/>
+    /// <exception cref="ArgumentException">
+    /// Thrown when <paramref name="value"/> is NaN.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// Thrown when <paramref name="count"/> is negative.
+    /// </exception>
     public override void Fit(double value, long count)
     {
         // Histogram edges may be infinite, so an infinite observation is a data point that
@@ -153,7 +178,8 @@ public sealed class Histogram : RunningStatisticBase<double, Histogram>, IEnumer
         UncheckedFit(value, count);
     }
 
-    private void UncheckedFit(double value, long count)
+    /// <inheritdoc/>
+    public override void UncheckedFit(double value, long count)
     {
         checked { _nobs += count; }
 

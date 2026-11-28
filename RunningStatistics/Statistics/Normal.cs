@@ -13,6 +13,9 @@ public sealed class Normal : RunningStatisticBase<double, Normal>
     private double _mean, _varianceMean, _variance;
     private long _nobs;
 
+
+    public override long Nobs => _nobs;
+
     /// <summary>
     /// Gets the mean of the distribution.
     /// </summary>
@@ -27,10 +30,31 @@ public sealed class Normal : RunningStatisticBase<double, Normal>
     /// Gets the corrected sample standard deviation of the distribution.
     /// </summary>
     public double StandardDeviation => Math.Sqrt(Variance);
-    
 
-    protected override long GetNobs() => _nobs;
 
+    /// <inheritdoc/>
+    /// <exception cref="ArgumentException">
+    /// Thrown when <paramref name="value"/> is NaN or infinity.
+    /// </exception>
+    public override void Fit(double value)
+    {
+        Require.Finite(value);
+        UncheckedFit(value, 1);
+    }
+
+    /// <inheritdoc/>
+    public override void UncheckedFit(double value)
+    {
+        UncheckedFit(value, 1);
+    }
+
+    /// <inheritdoc/>
+    /// <exception cref="ArgumentException">
+    /// Thrown when <paramref name="value"/> is NaN or infinity.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// Thrown when <paramref name="count"/> is negative.
+    /// </exception>
     public override void Fit(double value, long count)
     {
         Require.Finite(value);
@@ -39,20 +63,8 @@ public sealed class Normal : RunningStatisticBase<double, Normal>
         UncheckedFit(value, count);
     }
 
-    public override void Fit(IEnumerable<double> values)
-    {
-        Require.NotNull(values);
-        var ys = values.ToList();
-        if (ys.Count == 0) return;
-        ys.ForEach(Require.Finite);
-        UncheckedFit(ys);
-    }
-
-    // One count update and one blend weight drive all three fields. The
-    // spread-sum update reads the old and the new mean of the variance
-    // route, and that form matches Variance.UncheckedFit. The exposed
-    // mean takes its own blend with the same weight.
-    private void UncheckedFit(double value, long count)
+    /// <inheritdoc/>
+    public override void UncheckedFit(double value, long count)
     {
         checked { _nobs += count; }
 
@@ -62,6 +74,40 @@ public sealed class Normal : RunningStatisticBase<double, Normal>
         _mean = Utils.Smooth(_mean, value, g);
         _varianceMean = Utils.Smooth(_varianceMean, value, g);
         _variance = Utils.Smooth(_variance, (value - _varianceMean) * (value - mu), g);
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// This route copies the collection into a list, so it reads every observation before it
+    /// checks any of them: a one-shot generator is consumed in full, and a collection larger
+    /// than memory needs that memory. Validation still comes before the state update, so a
+    /// rejected observation throws and leaves the statistic exactly as it was.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">
+    /// Thrown when <paramref name="values"/> is null.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    /// Thrown when one of the observations in the collection is NaN or infinity.
+    /// </exception>
+    public override void Fit(IEnumerable<double> values)
+    {
+        Require.NotNull(values, nameof(values));
+        
+        // A List is re-iterable: the two fold passes and the validation walk can use the
+        // caller's own storage. Any other iterable may be a one-shot generator, so only
+        // those have to be buffered before the second pass.
+        var ys = values.ToList();
+        if (ys.Count == 0) return;
+        ys.ForEach(Require.Finite);
+        UncheckedFit(ys);
+    }
+
+    /// <inheritdoc/>
+    public override void UncheckedFit(IEnumerable<double> values)
+    {
+        // The unchecked twin: the caller vouches for the values, so the batch goes straight
+        // into the compensated fold without the validation pass.
+        UncheckedFit([.. values]);
     }
 
     // Each blend uses its own batch result. The exposed mean blends with

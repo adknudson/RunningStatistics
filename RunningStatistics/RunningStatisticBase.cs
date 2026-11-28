@@ -7,35 +7,63 @@ namespace RunningStatistics;
 /// The base class for all running statistics. This class provides default implementations when possible.
 /// </summary>
 public abstract class RunningStatisticBase<TObs, TSelf> : IRunningStatistic<TObs, TSelf>
-    where TSelf : IRunningStatistic<TObs, TSelf>
+    where TSelf : RunningStatisticBase<TObs, TSelf>
 {
-    public long Nobs => GetNobs();
+    public abstract long Nobs { get; }
 
+    public abstract void Fit(TObs value);
 
-    protected abstract long GetNobs();
-    
-    public virtual void Fit(TObs value)
-    {
-        Fit(value, 1);
-    }
+    public abstract void UncheckedFit(TObs value);
 
     public abstract void Fit(TObs value, long count);
     
+    public abstract void UncheckedFit(TObs value, long count);
+
     public virtual void Fit(IEnumerable<TObs> values)
     {
-        Require.NotNull(values);
+        Require.NotNull(values, nameof(values));
+        
+        // Folding into a copy and merging last is what gives the all-or-nothing promise:
+        // no value can reach this statistic until all of them have passed their checks.
+        var stat = CloneEmpty();
         foreach (var value in values)
         {
-            Fit(value);
+            stat.Fit(value);
+        }
+        Merge(stat);
+    }
+
+    public virtual void UncheckedFit(IEnumerable<TObs> values)
+    {
+        // Writing into the receiver as it goes is the point of this route: no copy is made and
+        // no merge waits at the end, so a bad value can leave a partial fit behind.
+        foreach (var value in values)
+        {
+            UncheckedFit(value);
         }
     }
-    
+
     public virtual void Fit(IEnumerable<KeyValuePair<TObs, long>> keyValuePairs)
     {
-        Require.NotNull(keyValuePairs);
-        foreach (var kvp in keyValuePairs)
+        Require.NotNull(keyValuePairs, nameof(keyValuePairs));
+        
+        // Folding into a copy and merging last is what gives the all-or-nothing promise:
+        // no pair can reach this statistic until all of them have passed their checks.
+        var stat = CloneEmpty();
+        foreach (var (x, k) in keyValuePairs)
         {
-            Fit(kvp.Key, kvp.Value);
+            stat.Fit(x, k);
+        }
+        Merge(stat);
+    }
+
+    public virtual void UncheckedFit(IEnumerable<KeyValuePair<TObs, long>> keyValuePairs)
+    {
+        // Writing into the receiver as it goes is the point of this route: no copy is made and
+        // no merge waits at the end, so a bad pair can leave a partial fit behind.
+        foreach (var (x, k) in keyValuePairs)
+        {
+            UncheckedFit(x, k);
         }
     }
     

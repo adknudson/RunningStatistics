@@ -1,5 +1,4 @@
-﻿// ReSharper disable CompareOfFloatsByEqualityOperator
-// ReSharper disable ConvertToAutoPropertyWithPrivateSetter
+﻿using System.Collections.Generic;
 
 namespace RunningStatistics;
 
@@ -12,6 +11,9 @@ public sealed class Extrema : RunningStatisticBase<double, Extrema>
     private double _max = double.NegativeInfinity;
     private long _minCount, _maxCount;
     private long _nobs;
+
+
+    public override long Nobs => _nobs;
 
     /// <summary>
     /// Gets the minimum value observed.
@@ -44,14 +46,31 @@ public sealed class Extrema : RunningStatisticBase<double, Extrema>
     public double Range => Max - Min;
 
 
-    protected override long GetNobs() => _nobs;
-
+    /// <inheritdoc/>
+    /// <exception cref="ArgumentException">
+    /// Thrown when <paramref name="value"/> is NaN.
+    /// </exception>
     public override void Fit(double value)
     {
+        // A minimum and a maximum over infinite observations are defined, so an infinite value
+        // carries information the caller wants rather than an error: only NaN is refused here.
         Require.NotNaN(value);
         UncheckedFit(value, 1);
     }
-    
+
+    /// <inheritdoc/>
+    public override void UncheckedFit(double value)
+    {
+        UncheckedFit(value, 1);
+    }
+
+    /// <inheritdoc/>
+    /// <exception cref="ArgumentException">
+    /// Thrown when <paramref name="value"/> is NaN.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// Thrown when <paramref name="count"/> is negative.
+    /// </exception>
     public override void Fit(double value, long count)
     {
         // A minimum and a maximum over infinite observations are defined, so an infinite value
@@ -62,7 +81,8 @@ public sealed class Extrema : RunningStatisticBase<double, Extrema>
         UncheckedFit(value, count);
     }
 
-    internal void UncheckedFit(double value, long count)
+    /// <inheritdoc/>
+    public override void UncheckedFit(double value, long count)
     {
         if (_nobs == 0)
         {

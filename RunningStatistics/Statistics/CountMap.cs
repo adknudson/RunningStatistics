@@ -1,5 +1,4 @@
-﻿using System;
-using System.Collections;
+﻿using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -26,7 +25,6 @@ public sealed class CountMap<TObs> : RunningStatisticBase<TObs, CountMap<TObs>>,
     {
         // leave Comparer as null to indicate default comparer is to be used,
         // or to indicate that no ordering is possible
-        Comparer = null;
     }
 
     /// <summary>
@@ -45,6 +43,8 @@ public sealed class CountMap<TObs> : RunningStatisticBase<TObs, CountMap<TObs>>,
     /// <returns>The count of the specified key.</returns>
     // ReSharper disable once CanSimplifyDictionaryTryGetValueWithGetValueOrDefault
     public long this[TObs key] => _dict.TryGetValue(key, out var value) ? value : 0;
+
+    public override long Nobs => _nobs;
 
     /// <summary>
     /// The number of unique observations that the map fitted. Observations with a count of zero
@@ -153,28 +153,53 @@ public sealed class CountMap<TObs> : RunningStatisticBase<TObs, CountMap<TObs>>,
     /// <returns>The median of the count map.</returns>
     public TObs Median => Quantile(0.5);
 
-    
-    protected override long GetNobs() => _nobs;
-    
+
+    /// <inheritdoc/>
+    /// <exception cref="ArgumentNullException">
+    /// Thrown when <paramref name="value"/> is null.
+    /// </exception>
+    public override void Fit(TObs value)
+    {
+        Require.NotNull(value, nameof(value));
+        UncheckedFit(value, 1);
+    }
+
+    /// <inheritdoc/>
+    public override void UncheckedFit(TObs value)
+    {
+        UncheckedFit(value, 1);
+    }
+
+    /// <inheritdoc/>
+    /// <exception cref="ArgumentNullException">
+    /// Thrown when <paramref name="value"/> is null.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// Thrown when <paramref name="count"/> is negative.
+    /// </exception>
     public override void Fit(TObs value, long count)
     {
+        Require.NotNull(value, nameof(value));
         Require.NonNegative(count);
         if (count == 0) return; 
         UncheckedFit(value, count);
     }
     
-    private void UncheckedFit(TObs value, long count)
+    /// <inheritdoc/>
+    public override void UncheckedFit(TObs value, long count)
     {
         checked { _nobs += count; }
-        
-        // The checked total already bounds the per-key counts. The code still
-        // checks the per-key accumulation explicitly, so it reports overflow
-        // rather than wrapping quietly.
         ref var valueCount = ref CollectionsMarshal.GetValueRefOrAddDefault(_dict, value, out _);
         checked { valueCount += count; }
-    } 
-    
-    public override void Merge(CountMap<TObs> countMap) => Fit(countMap);
+    }
+
+    public override void Merge(CountMap<TObs> countMap)
+    {
+        foreach (var (key, count) in countMap)
+        {
+            UncheckedFit(key, count);
+        }
+    }
     
     public override void Reset()
     {
@@ -188,8 +213,6 @@ public sealed class CountMap<TObs> : RunningStatisticBase<TObs, CountMap<TObs>>,
     
     public bool TryGetValue(TObs key, out long value) => _dict.TryGetValue(key, out value);
 
-    
-    
     /// <summary>
     /// Stores the minimum key in the count map in the given reference and reports whether one
     /// exists. The method does not throw for an empty map.

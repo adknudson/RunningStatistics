@@ -1,8 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-// ReSharper disable ConvertToAutoPropertyWithPrivateSetter
-// ReSharper disable ConvertIfStatementToSwitchStatement
+﻿using System.Collections.Generic;
 
 namespace RunningStatistics;
 
@@ -21,12 +17,6 @@ public sealed partial class Beta : RunningStatisticBase<bool, Beta>
     {
     }
     
-    /// <summary>
-    /// Initializes a new instance of the <see cref="Beta"/> class with specified number of successes
-    /// and failures.
-    /// </summary>
-    /// <param name="successes">The number of successes. Must be non-negative.</param>
-    /// <param name="failures">The number of failures. Must be non-negative.</param>
     internal Beta(long successes, long failures)
     {
         Require.NonNegative(successes);
@@ -36,6 +26,8 @@ public sealed partial class Beta : RunningStatisticBase<bool, Beta>
         _b = failures;
     }
 
+
+    public override long Nobs => _a + _b;
 
     /// <summary>
     /// The number of observed successes.
@@ -83,42 +75,41 @@ public sealed partial class Beta : RunningStatisticBase<bool, Beta>
         {
             var a_plus_b = (double)(_a + _b);
             return _a > 0 && _b > 0
-                ? (double)_a * _b / (a_plus_b * a_plus_b * (a_plus_b + 1))
+                ? (double)_a * _b / (a_plus_b * a_plus_b * (a_plus_b + 1.0))
                 : double.NaN;
         }
     }
-
-    protected override long GetNobs() => _a + _b;
     
+    /// <inheritdoc/>
     public override void Fit(bool value)
     {
-        checked
-        {
-            if (value)
-            {
-                _a++;
-            }
-            else
-            {
-                _b++;
-            }
-        }
+        UncheckedFit(value, 1);
+    }
+
+    /// <inheritdoc/>
+    public override void UncheckedFit(bool value)
+    {
+        UncheckedFit(value, 1);
     }
     
+    /// <inheritdoc/>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// Thrown when <paramref name="count"/> is negative.
+    /// </exception>
     public override void Fit(bool value, long count)
     {
         Require.NonNegative(count);
-        
+        if (count == 0) return;
+        UncheckedFit(value, count);
+    }
+
+    /// <inheritdoc/>
+    public override void UncheckedFit(bool value, long count)
+    {
         checked
         {
-            if (value)
-            {
-                _a += count;
-            }
-            else
-            {
-                _b += count;
-            }
+            if (value) { _a += count; }
+            else       { _b += count; }
         }
     }
 
@@ -127,6 +118,9 @@ public sealed partial class Beta : RunningStatisticBase<bool, Beta>
     /// </summary>
     /// <param name="successes">The number of successes. Must be non-negative.</param>
     /// <param name="failures">The number of failures. Must be non-negative.</param>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// Thrown when <paramref name="successes"/> or <paramref name="failures"/> is negative.
+    /// </exception>
     public void Fit(long successes, long failures)
     {
         Require.NonNegative(successes);
@@ -137,15 +131,6 @@ public sealed partial class Beta : RunningStatisticBase<bool, Beta>
             _a += successes;
             _b += failures;
         }
-    }
-    
-    public override void Fit(IEnumerable<bool> values)
-    {
-        Require.NotNull(values);
-        var bs = values.ToList();
-        var n = bs.Count;
-        var s = bs.Count(b => b);
-        Fit(s, n - s);
     }
     
     public override void Reset()
