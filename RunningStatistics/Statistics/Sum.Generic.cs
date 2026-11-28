@@ -1,5 +1,4 @@
 ﻿using System;
-using System.Collections.Generic;
 using System.Linq.Expressions;
 using System.Numerics;
 
@@ -47,7 +46,7 @@ public sealed class Sum<TObs> : RunningStatisticBase<TObs, Sum<TObs>>
 
     public override void UncheckedFit(TObs value)
     {
-        checked { _nobs++; }
+        checked { _nobs += 1; }
         Value += value;
     }
 
@@ -55,7 +54,15 @@ public sealed class Sum<TObs> : RunningStatisticBase<TObs, Sum<TObs>>
     {
         Require.NonNegative(count);
         if (count == 0) return;
-        UncheckedFit(value, count);
+
+        if (count == 1)
+        {
+            UncheckedFit(value);
+        }
+        else
+        {
+            UncheckedFit(value, count);
+        }
     }
 
     public override void UncheckedFit(TObs value, long count)

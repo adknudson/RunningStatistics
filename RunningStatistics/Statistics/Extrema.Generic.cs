@@ -78,6 +78,8 @@ public sealed class Extrema<TObs> : RunningStatisticBase<TObs, Extrema<TObs>>
 
     public override void Fit(TObs value)
     {
+        // TODO: should we allow injecting a Validator object?
+        // E.g. Validate(value);
         UncheckedFit(value, 1);
     }
 
@@ -88,6 +90,8 @@ public sealed class Extrema<TObs> : RunningStatisticBase<TObs, Extrema<TObs>>
 
     public override void Fit(TObs value, long count)
     {
+        // TODO: should we allow injecting a Validator object?
+        // E.g. Validate(value);
         Require.NonNegative(count);
         if (count == 0) return;
         UncheckedFit(value, count);
@@ -122,22 +126,6 @@ public sealed class Extrema<TObs> : RunningStatisticBase<TObs, Extrema<TObs>>
         if (_cmp.Compare(value, _max) == 0)
         {
             MaxCount += count;
-        }
-    }
-
-    public override void Fit(IEnumerable<TObs> values)
-    {
-        foreach (var value in values)
-        {
-            Fit(value);
-        }
-    }
-
-    public override void UncheckedFit(IEnumerable<TObs> values)
-    {
-        foreach (var value in values)
-        {
-            UncheckedFit(value);
         }
     }
 

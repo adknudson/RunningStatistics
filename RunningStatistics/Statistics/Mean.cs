@@ -15,7 +15,7 @@ public sealed class Mean : RunningStatisticBase<double, Mean>
     public override long Nobs => _nobs;
 
     /// <summary>
-    /// Gets the current average value.
+    /// Gets the current average value, or <see cref="double.NaN"/> if <c>Nobs == 0</c>.
     /// </summary>
     public double Value => Nobs < 1 ? double.NaN : _value;
 
@@ -23,10 +23,13 @@ public sealed class Mean : RunningStatisticBase<double, Mean>
     public override void Fit(double value)
     {
         Require.Finite(value);
-        UncheckedFit(value);
+        UncheckedFit(value, 1);
     }
 
-    public override void UncheckedFit(double value) => UncheckedFit(value, 1);
+    public override void UncheckedFit(double value)
+    {
+        UncheckedFit(value, 1);
+    }
 
     public override void Fit(double value, long count)
     {
@@ -50,9 +53,12 @@ public sealed class Mean : RunningStatisticBase<double, Mean>
     // was, and the count while folding supplies the weight the blend needs.
     public override void Fit(IEnumerable<double> values)
     {
+        Require.NotNull(values);
+        
         var total = 0.0;
         var correction = 0.0;
         var count = 0L;
+        
         foreach (var x in values)
         {
             Require.Finite(x);
@@ -75,7 +81,9 @@ public sealed class Mean : RunningStatisticBase<double, Mean>
         }
 
         if (count == 0) return;
+        
         checked { _nobs += count; }
+        
         // The blend the batch path ran before: the batch weight over the merged count, and
         // the batch average read once, so the state update matches to the last bit.
         var g = (double)count / Nobs;

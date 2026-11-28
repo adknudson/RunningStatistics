@@ -32,8 +32,7 @@ public sealed class Sum : RunningStatisticBase<double, Sum>
     public override void Fit(double value)
     {
         Require.Finite(value);
-        checked { _nobs += 1; }
-        Accumulate(value);
+        UncheckedFit(value);
     }
 
     public override void UncheckedFit(double value)
@@ -47,8 +46,7 @@ public sealed class Sum : RunningStatisticBase<double, Sum>
         Require.Finite(value);
         Require.NonNegative(count);
         if (count == 0) return;
-        checked { _nobs += count; }
-        Accumulate(value * count);
+        UncheckedFit(value, count);
     }
 
     public override void UncheckedFit(double value, long count)

@@ -157,7 +157,9 @@ public sealed class CountMap<TObs> : RunningStatisticBase<TObs, CountMap<TObs>>,
 
     public override void Fit(TObs value)
     {
-        UncheckedFit(value);
+        // TODO: should we allow injecting a Validator object?
+        // E.g. Validate(value);
+        UncheckedFit(value, 1);
     }
 
     public override void UncheckedFit(TObs value)
@@ -167,6 +169,8 @@ public sealed class CountMap<TObs> : RunningStatisticBase<TObs, CountMap<TObs>>,
 
     public override void Fit(TObs value, long count)
     {
+        // TODO: should we allow injecting a Validator object?
+        // E.g. Validate(value);
         Require.NonNegative(count);
         if (count == 0) return; 
         UncheckedFit(value, count);
@@ -177,22 +181,6 @@ public sealed class CountMap<TObs> : RunningStatisticBase<TObs, CountMap<TObs>>,
         checked { _nobs += count; }
         ref var valueCount = ref CollectionsMarshal.GetValueRefOrAddDefault(_dict, value, out _);
         checked { valueCount += count; }
-    }
-
-    public override void Fit(IEnumerable<TObs> values)
-    {
-        foreach (var value in values)
-        {
-            Fit(value);
-        }
-    }
-
-    public override void UncheckedFit(IEnumerable<TObs> values)
-    {
-        foreach (var value in values)
-        {
-            UncheckedFit(value);
-        }
     }
 
     public override void Merge(CountMap<TObs> countMap)
@@ -215,8 +203,6 @@ public sealed class CountMap<TObs> : RunningStatisticBase<TObs, CountMap<TObs>>,
     
     public bool TryGetValue(TObs key, out long value) => _dict.TryGetValue(key, out value);
 
-    
-    
     /// <summary>
     /// Stores the minimum key in the count map in the given reference and reports whether one
     /// exists. The method does not throw for an empty map.

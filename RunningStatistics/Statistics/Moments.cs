@@ -142,6 +142,8 @@ public sealed class Moments : RunningStatisticBase<double, Moments>
     // number, while the replay loop's error grows with the condition number.
     public override void Fit(IEnumerable<double> values)
     {
+        Require.NotNull(values);
+        
         // A List is re-iterable, so the two passes and the validation walk can use the
         // caller's own storage. Any other iterable may be a one-shot generator, and the
         // fold cannot take deviations about the batch mean before it has seen every

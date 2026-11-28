@@ -17,12 +17,6 @@ public sealed partial class Beta : RunningStatisticBase<bool, Beta>
     {
     }
     
-    /// <summary>
-    /// Initializes a new instance of the <see cref="Beta"/> class with specified number of successes
-    /// and failures.
-    /// </summary>
-    /// <param name="successes">The number of successes. Must be non-negative.</param>
-    /// <param name="failures">The number of failures. Must be non-negative.</param>
     internal Beta(long successes, long failures)
     {
         Require.NonNegative(successes);
@@ -88,21 +82,18 @@ public sealed partial class Beta : RunningStatisticBase<bool, Beta>
     
     public override void Fit(bool value)
     {
-        UncheckedFit(value);
+        UncheckedFit(value, 1);
     }
 
     public override void UncheckedFit(bool value)
     {
-        checked
-        {
-            if (value) { _a++; }
-            else       { _b++; }
-        }
+        UncheckedFit(value, 1);
     }
     
     public override void Fit(bool value, long count)
     {
         Require.NonNegative(count);
+        if (count == 0) return;
         UncheckedFit(value, count);
     }
 
@@ -129,22 +120,6 @@ public sealed partial class Beta : RunningStatisticBase<bool, Beta>
         {
             _a += successes;
             _b += failures;
-        }
-    }
-    
-    public override void Fit(IEnumerable<bool> values)
-    {
-        foreach (var b in values)
-        {
-            Fit(b);
-        }
-    }
-
-    public override void UncheckedFit(IEnumerable<bool> values)
-    {
-        foreach (var b in values)
-        {
-            UncheckedFit(b);
         }
     }
     

@@ -21,6 +21,8 @@ public abstract class RunningStatisticBase<TObs, TSelf> : IRunningStatistic<TObs
 
     public virtual void Fit(IEnumerable<TObs> values)
     {
+        Require.NotNull(values);
+        
         // Folding into a copy and merging last is what gives the all-or-nothing promise:
         // no value can reach this statistic until all of them have passed their checks.
         var stat = CloneEmpty();
@@ -43,6 +45,8 @@ public abstract class RunningStatisticBase<TObs, TSelf> : IRunningStatistic<TObs
 
     public virtual void Fit(IEnumerable<KeyValuePair<TObs, long>> keyValuePairs)
     {
+        Require.NotNull(keyValuePairs);
+        
         // Folding into a copy and merging last is what gives the all-or-nothing promise:
         // no pair can reach this statistic until all of them have passed their checks.
         var stat = CloneEmpty();
