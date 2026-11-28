@@ -31,7 +31,7 @@ public sealed class Extrema<TObs> : RunningStatisticBase<TObs, Extrema<TObs>>
     /// <param name="comparer"></param>
     public Extrema(IComparer<TObs> comparer)
     {
-        Require.NotNull(comparer, nameof(comparer))
+        Require.NotNull(comparer, nameof(comparer));
         _cmp = comparer;
     }
 

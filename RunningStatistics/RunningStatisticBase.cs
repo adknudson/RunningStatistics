@@ -7,7 +7,7 @@ namespace RunningStatistics;
 /// The base class for all running statistics. This class provides default implementations when possible.
 /// </summary>
 public abstract class RunningStatisticBase<TObs, TSelf> : IRunningStatistic<TObs, TSelf>
-    where TSelf : RunningStatisticBase<TObs, TSelf>
+    where TSelf : IRunningStatistic<TObs, TSelf>
 {
     public abstract long Nobs { get; }
 
