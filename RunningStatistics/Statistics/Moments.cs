@@ -77,17 +77,29 @@ public sealed class Moments : RunningStatisticBase<double, Moments>
     public double ExcessKurtosis => Kurtosis - 3;
 
 
+    /// <inheritdoc/>
+    /// <exception cref="ArgumentException">
+    /// Thrown when <paramref name="value"/> is NaN or infinity.
+    /// </exception>
     public override void Fit(double value)
     {
         Require.Finite(value);
         UncheckedFit(value, 1);
     }
 
+    /// <inheritdoc/>
     public override void UncheckedFit(double value)
     {
         UncheckedFit(value, 1);
     }
 
+    /// <inheritdoc/>
+    /// <exception cref="ArgumentException">
+    /// Thrown when <paramref name="value"/> is NaN or infinity.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// Thrown when <paramref name="count"/> is negative.
+    /// </exception>
     public override void Fit(double value, long count)
     {
         Require.Finite(value);
@@ -96,6 +108,7 @@ public sealed class Moments : RunningStatisticBase<double, Moments>
         UncheckedFit(value, count);
     }
 
+    /// <inheritdoc/>
     public override void UncheckedFit(double value, long count)
     {
         checked { _nobs += count; }
@@ -134,14 +147,27 @@ public sealed class Moments : RunningStatisticBase<double, Moments>
         _mean -= s;
     }
 
-    // The batch route mirrors the sibling classes Variance and Normal: validate the whole
-    // batch before touching state, then fold it once into its own batch mean and batch
-    // central sums, and join the running state with the same pairwise update Merge and
-    // UncheckedFit(value, count) use. A batch fitted to a fresh statistic ends in the
-    // two-pass shape, so its readouts track the two-pass reference at any condition
-    // number, while the replay loop's error grows with the condition number.
+    /// <inheritdoc/>
+    /// <remarks>
+    /// This route copies the collection into a list, so it reads every observation before it
+    /// checks any of them: a one-shot generator is consumed in full, and a collection larger
+    /// than memory needs that memory. Validation still comes before the state update, so a
+    /// rejected observation throws and leaves the statistic exactly as it was.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">
+    /// Thrown when <paramref name="values"/> is null.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    /// Thrown when one of the observations in the collection is NaN or infinity.
+    /// </exception>
     public override void Fit(IEnumerable<double> values)
     {
+        // The batch route mirrors the sibling classes Variance and Normal: validate the whole
+        // batch before touching state, then fold it once into its own batch mean and batch
+        // central sums, and join the running state with the same pairwise update Merge and
+        // UncheckedFit(value, count) use. A batch fitted to a fresh statistic ends in the
+        // two-pass shape, so its readouts track the two-pass reference at any condition
+        // number, while the replay loop's error grows with the condition number.
         Require.NotNull(values);
         
         // A List is re-iterable, so the two passes and the validation walk can use the
@@ -154,10 +180,11 @@ public sealed class Moments : RunningStatisticBase<double, Moments>
         UncheckedFit(ys);
     }
 
-    // The unchecked twin: the caller vouches for the values, so the batch goes straight
-    // into the compensated fold without the validation pass.
+    /// <inheritdoc/>
     public override void UncheckedFit(IEnumerable<double> values)
     {
+        // The unchecked twin: the caller vouches for the values, so the batch goes straight
+        // into the compensated fold without the validation pass.
         UncheckedFit([.. values]);
     }
 

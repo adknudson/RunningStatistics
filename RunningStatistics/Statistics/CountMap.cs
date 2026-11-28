@@ -155,6 +155,7 @@ public sealed class CountMap<TObs> : RunningStatisticBase<TObs, CountMap<TObs>>,
     public TObs Median => Quantile(0.5);
 
 
+    /// <inheritdoc/>
     public override void Fit(TObs value)
     {
         // TODO: should we allow injecting a Validator object?
@@ -162,11 +163,16 @@ public sealed class CountMap<TObs> : RunningStatisticBase<TObs, CountMap<TObs>>,
         UncheckedFit(value, 1);
     }
 
+    /// <inheritdoc/>
     public override void UncheckedFit(TObs value)
     {
         UncheckedFit(value, 1);
     }
 
+    /// <inheritdoc/>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// Thrown when <paramref name="count"/> is negative.
+    /// </exception>
     public override void Fit(TObs value, long count)
     {
         // TODO: should we allow injecting a Validator object?
@@ -176,6 +182,7 @@ public sealed class CountMap<TObs> : RunningStatisticBase<TObs, CountMap<TObs>>,
         UncheckedFit(value, count);
     }
     
+    /// <inheritdoc/>
     public override void UncheckedFit(TObs value, long count)
     {
         checked { _nobs += count; }

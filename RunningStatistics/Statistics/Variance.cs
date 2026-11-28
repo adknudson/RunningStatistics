@@ -43,17 +43,29 @@ public sealed class Variance : RunningStatisticBase<double, Variance>
     internal double RawVariance => _variance;
 
 
+    /// <inheritdoc/>
+    /// <exception cref="ArgumentException">
+    /// Thrown when <paramref name="value"/> is NaN or infinity.
+    /// </exception>
     public override void Fit(double value)
     {
         Require.Finite(value);
         UncheckedFit(value, 1);
     }
 
+    /// <inheritdoc/>
     public override void UncheckedFit(double value)
     {
         UncheckedFit(value, 1);
     }
     
+    /// <inheritdoc/>
+    /// <exception cref="ArgumentException">
+    /// Thrown when <paramref name="value"/> is NaN or infinity.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// Thrown when <paramref name="count"/> is negative.
+    /// </exception>
     public override void Fit(double value, long count)
     {
         Require.Finite(value);
@@ -61,7 +73,8 @@ public sealed class Variance : RunningStatisticBase<double, Variance>
         if (count == 0) return;
         UncheckedFit(value, count);
     }
-    
+
+    /// <inheritdoc/>
     public override void UncheckedFit(double value, long count)
     {
         checked { _nobs += count; }

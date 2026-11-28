@@ -20,17 +20,29 @@ public sealed class Mean : RunningStatisticBase<double, Mean>
     public double Value => Nobs < 1 ? double.NaN : _value;
 
 
+    /// <inheritdoc/>
+    /// <exception cref="ArgumentException">
+    /// Thrown when <paramref name="value"/> is NaN or infinity.
+    /// </exception>
     public override void Fit(double value)
     {
         Require.Finite(value);
         UncheckedFit(value, 1);
     }
 
+    /// <inheritdoc/>
     public override void UncheckedFit(double value)
     {
         UncheckedFit(value, 1);
     }
 
+    /// <inheritdoc/>
+    /// <exception cref="ArgumentException">
+    /// Thrown when <paramref name="value"/> is NaN or infinity.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// Thrown when <paramref name="count"/> is negative.
+    /// </exception>
     public override void Fit(double value, long count)
     {
         Require.Finite(value);
@@ -39,20 +51,34 @@ public sealed class Mean : RunningStatisticBase<double, Mean>
         UncheckedFit(value, count);
     }
     
+    /// <inheritdoc/>
     public override void UncheckedFit(double value, long count)
     {
         checked { _nobs += count; }
         _value = Utils.Smooth(_value, value, (double)count / Nobs);
     }
 
-    // One pass over the iterable, no List and no copy: the fold carries a correction beside
-    // its total one observation at a time, so a batch of canceling terms keeps the ones a
-    // plain fold would drop once the running total's spacing exceeds them. Each value is
-    // checked before it is folded and the state is committed only after the whole batch
-    // passed validation, so a value rejected mid-batch leaves the statistic exactly as it
-    // was, and the count while folding supplies the weight the blend needs.
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The fold runs in one pass over the collection, with no list and no buffer, so a one-shot
+    /// generator works and a collection larger than memory works. Each observation is checked
+    /// before it is folded, and the statistic is not touched until the whole batch has passed,
+    /// so a rejected observation stops the read and leaves the statistic exactly as it was.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">
+    /// Thrown when <paramref name="values"/> is null.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    /// Thrown when one of the observations in the collection is NaN or infinity.
+    /// </exception>
     public override void Fit(IEnumerable<double> values)
     {
+        // One pass over the iterable, no List and no copy: the fold carries a correction beside
+        // its total one observation at a time, so a batch of canceling terms keeps the ones a
+        // plain fold would drop once the running total's spacing exceeds them. Each value is
+        // checked before it is folded and the state is committed only after the whole batch
+        // passed validation, so a value rejected mid-batch leaves the statistic exactly as it
+        // was, and the count while folding supplies the weight the blend needs.
         Require.NotNull(values);
         
         var total = 0.0;
@@ -91,12 +117,13 @@ public sealed class Mean : RunningStatisticBase<double, Mean>
         _value = prior + g * ((total + correction) / count - prior);
     }
 
-    // The same compensated fold for the unchecked route: skipping the per-value checks is
-    // the only difference, the caller vouches for the values. The correction beside the
-    // total has to stay, or a batch of canceling terms reads back the wrong average even
-    // when every argument was valid to begin with.
+    /// <inheritdoc/>
     public override void UncheckedFit(IEnumerable<double> values)
     {
+        // The same compensated fold for the unchecked route: skipping the per-value checks is
+        // the only difference, the caller vouches for the values. The correction beside the
+        // total has to stay, or a batch of canceling terms reads back the wrong average even
+        // when every argument was valid to begin with.
         var total = 0.0;
         var correction = 0.0;
         var count = 0L;

@@ -46,6 +46,10 @@ public sealed class Extrema : RunningStatisticBase<double, Extrema>
     public double Range => Max - Min;
 
 
+    /// <inheritdoc/>
+    /// <exception cref="ArgumentException">
+    /// Thrown when <paramref name="value"/> is NaN.
+    /// </exception>
     public override void Fit(double value)
     {
         // A minimum and a maximum over infinite observations are defined, so an infinite value
@@ -54,11 +58,19 @@ public sealed class Extrema : RunningStatisticBase<double, Extrema>
         UncheckedFit(value, 1);
     }
 
+    /// <inheritdoc/>
     public override void UncheckedFit(double value)
     {
         UncheckedFit(value, 1);
     }
 
+    /// <inheritdoc/>
+    /// <exception cref="ArgumentException">
+    /// Thrown when <paramref name="value"/> is NaN.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// Thrown when <paramref name="count"/> is negative.
+    /// </exception>
     public override void Fit(double value, long count)
     {
         // A minimum and a maximum over infinite observations are defined, so an infinite value
@@ -69,6 +81,7 @@ public sealed class Extrema : RunningStatisticBase<double, Extrema>
         UncheckedFit(value, count);
     }
 
+    /// <inheritdoc/>
     public override void UncheckedFit(double value, long count)
     {
         if (_nobs == 0)

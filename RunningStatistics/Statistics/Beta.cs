@@ -80,16 +80,22 @@ public sealed partial class Beta : RunningStatisticBase<bool, Beta>
         }
     }
     
+    /// <inheritdoc/>
     public override void Fit(bool value)
     {
         UncheckedFit(value, 1);
     }
 
+    /// <inheritdoc/>
     public override void UncheckedFit(bool value)
     {
         UncheckedFit(value, 1);
     }
     
+    /// <inheritdoc/>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// Thrown when <paramref name="count"/> is negative.
+    /// </exception>
     public override void Fit(bool value, long count)
     {
         Require.NonNegative(count);
@@ -97,6 +103,7 @@ public sealed partial class Beta : RunningStatisticBase<bool, Beta>
         UncheckedFit(value, count);
     }
 
+    /// <inheritdoc/>
     public override void UncheckedFit(bool value, long count)
     {
         checked
@@ -111,6 +118,9 @@ public sealed partial class Beta : RunningStatisticBase<bool, Beta>
     /// </summary>
     /// <param name="successes">The number of successes. Must be non-negative.</param>
     /// <param name="failures">The number of failures. Must be non-negative.</param>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// Thrown when <paramref name="successes"/> or <paramref name="failures"/> is negative.
+    /// </exception>
     public void Fit(long successes, long failures)
     {
         Require.NonNegative(successes);

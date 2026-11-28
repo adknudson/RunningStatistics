@@ -39,17 +39,23 @@ public sealed class Sum<TObs> : RunningStatisticBase<TObs, Sum<TObs>>
     public TObs Value { get; private set; } = TObs.AdditiveIdentity;
     
     
+    /// <inheritdoc/>
     public override void Fit(TObs value)
     {
         UncheckedFit(value);
     }
 
+    /// <inheritdoc/>
     public override void UncheckedFit(TObs value)
     {
         checked { _nobs += 1; }
         Value += value;
     }
 
+    /// <inheritdoc/>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// Thrown when <paramref name="count"/> is negative.
+    /// </exception>
     public override void Fit(TObs value, long count)
     {
         Require.NonNegative(count);
@@ -65,6 +71,7 @@ public sealed class Sum<TObs> : RunningStatisticBase<TObs, Sum<TObs>>
         }
     }
 
+    /// <inheritdoc/>
     public override void UncheckedFit(TObs value, long count)
     {
         if (MultiplyDelegate is not null)

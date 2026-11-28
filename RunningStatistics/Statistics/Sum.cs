@@ -29,18 +29,30 @@ public sealed class Sum : RunningStatisticBase<double, Sum>
     public double Mean => Nobs > 0 ? Value / Nobs : double.NaN;
 
 
+    /// <inheritdoc/>
+    /// <exception cref="ArgumentException">
+    /// Thrown when <paramref name="value"/> is NaN or infinity.
+    /// </exception>
     public override void Fit(double value)
     {
         Require.Finite(value);
         UncheckedFit(value);
     }
 
+    /// <inheritdoc/>
     public override void UncheckedFit(double value)
     {
         checked { _nobs += 1; }
         Accumulate(value);
     }
 
+    /// <inheritdoc/>
+    /// <exception cref="ArgumentException">
+    /// Thrown when <paramref name="value"/> is NaN or infinity.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// Thrown when <paramref name="count"/> is negative.
+    /// </exception>
     public override void Fit(double value, long count)
     {
         Require.Finite(value);
@@ -49,6 +61,7 @@ public sealed class Sum : RunningStatisticBase<double, Sum>
         UncheckedFit(value, count);
     }
 
+    /// <inheritdoc/>
     public override void UncheckedFit(double value, long count)
     {
         checked { _nobs += count; }
