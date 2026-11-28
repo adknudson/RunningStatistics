@@ -20,7 +20,15 @@
 		<PackageTags>statistics, online algorithm, streaming, single pass</PackageTags>
 		<PackageReadmeFile>README.md</PackageReadmeFile>
 		<PackageReleaseNotes>
-			- Drop support for NETStandard 2.0/2.1, .NET 8, and .NET 9
+			- Added UncheckedFit methods to the interface and every statistic (single value, weighted count, iterable, and weighted key/value pairs) alongside the validating Fit, so hot paths can skip per-observation validation.
+			- Moved the statistical readouts onto the statistics themselves, replacing the per-type CountMap extension methods (Mean, Variance, StandardDeviation, Skewness, Kurtosis, ExcessKurtosis, Sum, Mode, Median, Quantile), Sum's Mean and Extrema's Range and Beta's Pdf, Cdf and Quantile with instance members, while the remaining generic reads collapsed into generic extension methods with one INumberBase average covering SumExtensions.
+			- CountMap gained UniqueObs and comparer-aware MinKey/MaxKey properties backed by TryGetMinKey/TryGetMaxKey, Extrema.Generic gained TryGetMin/TryGetMax.
+			- Empty readouts now follow one convention: numeric members return NaN below their defined observation count (Normal, Moments and Sum.Mean).
+			- Histogram folded its HistogramBin helper type into a nested Bin class and now exposes Bins and NumBins, while InexactMerge on Histogram and EmpiricalCdf gives an explicit opt-in approximate merge and incompatible merges now throw ArgumentException.
+			- Replaced the raw power sums in Moments with a central-moment update that merges pairwise, guarding Skewness and Kurtosis to NaN below 3 and 4 observations, and Sum now carries a Kahan-compensated running total so cancellation-heavy streams read the true value.
+			- Relaxed Extrema.Generic to observations that supply an IComparer through a comparer constructor instead of requiring IComparable, and CloneEmpty carries that comparer so clones and fold routes rank observations in the order the statistic was built with.
+			- Consolidated performance work: single-value Fit fast paths, getters hoisted out of the per-observation routes, fused index-loop batch averages replacing the LINQ Average folds in the Variance and Normal routes, and binary-search bin lookups in Histogram and EmpiricalCdf.
+			- Dropped NETStandard 2.0/2.1, .NET 8 and .NET 9 support, so the library now targets only .NET 10.
 		</PackageReleaseNotes>
 	</PropertyGroup>
 	
