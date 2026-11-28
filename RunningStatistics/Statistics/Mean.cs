@@ -79,7 +79,7 @@ public sealed class Mean : RunningStatisticBase<double, Mean>
         // checked before it is folded and the state is committed only after the whole batch
         // passed validation, so a value rejected mid-batch leaves the statistic exactly as it
         // was, and the count while folding supplies the weight the blend needs.
-        Require.NotNull(values);
+        Require.NotNull(values, nameof(values));
         
         var total = 0.0;
         var correction = 0.0;

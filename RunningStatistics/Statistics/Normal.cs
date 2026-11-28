@@ -91,7 +91,7 @@ public sealed class Normal : RunningStatisticBase<double, Normal>
     /// </exception>
     public override void Fit(IEnumerable<double> values)
     {
-        Require.NotNull(values);
+        Require.NotNull(values, nameof(values));
         
         // A List is re-iterable: the two fold passes and the validation walk can use the
         // caller's own storage. Any other iterable may be a one-shot generator, so only

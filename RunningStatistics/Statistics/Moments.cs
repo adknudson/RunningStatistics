@@ -168,7 +168,7 @@ public sealed class Moments : RunningStatisticBase<double, Moments>
         // UncheckedFit(value, count) use. A batch fitted to a fresh statistic ends in the
         // two-pass shape, so its readouts track the two-pass reference at any condition
         // number, while the replay loop's error grows with the condition number.
-        Require.NotNull(values);
+        Require.NotNull(values, nameof(values));
         
         // A List is re-iterable, so the two passes and the validation walk can use the
         // caller's own storage. Any other iterable may be a one-shot generator, and the

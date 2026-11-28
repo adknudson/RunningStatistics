@@ -33,12 +33,14 @@ internal static class Require
     /// <summary>
     /// Requires that the value is not null.
     /// </summary>
+    /// <param name="value">The value to check.</param>
+    /// <param name="name">The name of the checked parameter, reported in the exception.</param>
     /// <exception cref="ArgumentNullException">When the value is null.</exception>
-    public static void NotNull(object? value)
+    public static void NotNull(object? value, string name)
     {
         if (value is null)
         {
-            throw new ArgumentNullException("value", "Value must not be null");
+            throw new ArgumentNullException(name, "Value must not be null");
         }
     }
     
