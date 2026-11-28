@@ -17,15 +17,17 @@ Supports .NET 10+. If you need support for an older framework, use version 3 of 
 | Mean          | `double`                                                           | `Value`                                                                                              |
 | Sum           | `double`                                                           | `Value`, `Mean`                                                                                      |
 | Sum\<T\>      | any type implementing `IAdditionOperators` and `IAdditiveIdentity` | `Value`; `Mean` for any type implementing `INumberBase`                                              |
-| Variance      | `double`                                                           | `Value`, `StandardDeviation`                                                                         |
+| Variance      | `double`                                                           | `Value`, `Mean`, `StandardDeviation`                                                                 |
 | Extrema       | `double`                                                           | `Min`, `Max`, `MinCount`, `MaxCount`, `Range`                                                        |
-| Extrema\<T\>  | any type, ordered by an `IComparer<T>` (default unless given)      | same as `Extrema`, less `Range`: that read stays an extension method                                 |
+| Extrema\<T\>  | any type ordered by an `IComparer<T>` given in the constructor     | `Min`, `Max`, `MinCount`, `MaxCount`, `TryGetMin`, `TryGetMax`; `Range` as an extension               |
 | Moments       | `double`                                                           | `Mean`, `Variance`, `StandardDeviation`, `Skewness`, `Kurtosis`, `ExcessKurtosis`                    |
 | EmpiricalCdf  | `double`, into `numBins` bins (default 200)                        | `NumBins`, `Quantile(p)`, `Cdf(x)`, `Median`, `Min`, `Max`                                           |
-| Histogram     | `double`, into bins given as `edges`                               | `NumBins`, `Bins`, `Edges`, `OutOfBoundsCounts`, iteration over `Bin`s with `Lower`, `Upper`, `Nobs` |
-| CountMap\<T\> | any type                                                           | `Count`, `Keys`, `Values`, `Mode`, `Median`, `Quantile(p)`, `MinKey`, `MaxKey`                       |
+| Histogram     | `double`, into bins given as `edges`                               | `NumBins`, `Bins`, `Edges`, `OutOfBoundsCounts`, `LeftClosed`, `EndsClosed`, iteration over `Bin`s with `Lower`, `Upper`, `Midpoint`, `Nobs` |
+| CountMap\<T\> | any type                                                           | a read-only dictionary (`this[key]`, `Count`, `Keys`, `Values`); `UniqueObs`, `Mode`, `Median`, `Quantile(p)`, `MinKey`, `MaxKey`, `TryGetMinKey`, `TryGetMaxKey`; `Mean`, `Variance`, `StandardDeviation`, `Skewness`, `Kurtosis`, `ExcessKurtosis`, `Sum` as extensions for numeric keys |
 | Normal        | `double`                                                           | `Mean`, `Variance`, `StandardDeviation`, `Pdf(x)`, `Cdf(x)`, `Quantile(p)`                           |
-| Beta          | `bool`                                                             | `Successes`, `Failures`, `Mean`, `Median`, `Mode`, `Variance`, `Pdf(x)`, `Cdf(x)`                    |
+| Beta          | `bool`                                                             | `Successes`, `Failures`, `Mean`, `Median`, `Mode`, `Variance`, `Pdf(x)`, `Cdf(x)`, `Quantile(p)`     |
+
+Numeric readouts report `NaN` when there are too few observations, instead of throwing; the `TryGet` variants report whether a value exists and return it through an out-parameter. `Histogram` and `EmpiricalCdf` offer `InexactMerge`, an explicit opt-in approximate merge; `Merge` throws `ArgumentException` for incompatible statistics.
 
 ## Common Interface
 
@@ -49,11 +51,19 @@ public interface IRunningStatistic<TObs> : IRunningStatistic
 {
     public void Fit(TObs value);
 
+    public void UncheckedFit(TObs value);
+
     public void Fit(TObs value, long count);
+
+    public void UncheckedFit(TObs value, long count);
 
     public void Fit(IEnumerable<TObs> values);
 
+    public void UncheckedFit(IEnumerable<TObs> values);
+
     public void Fit(IEnumerable<KeyValuePair<TObs, long>> keyValuePairs);
+
+    public void UncheckedFit(IEnumerable<KeyValuePair<TObs, long>> keyValuePairs);
 
     public new IRunningStatistic<TObs> CloneEmpty();
 
@@ -77,6 +87,9 @@ The interface is layered as three interfaces of increasing specificity. `IRunnin
 most generic and allows mixed running statistics in a collection. `IRunningStatistic<TObs>`
 adds the type of observations the running statistic can fit. `IRunningStatistic<TObs, TSelf>`
 adds the concrete type of the running statistic, and allows precise cloning and merging.
+
+Every `Fit` has an `UncheckedFit` twin that skips validation and assumes the caller vouched for the
+data; it is the faster route for hot loops over already-checked data.
 
 ### Abstract Base Class
 
