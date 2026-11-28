@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using Xunit;
 
 namespace RunningStatistics.Tests.Extrema;
@@ -213,6 +214,50 @@ public partial class TestExtremaGenericComparableType
         Assert.Equal(new MyComparable(7.0m), max);
         Assert.Equal(min, extrema.Min);
         Assert.Equal(max, extrema.Max);
+    }
+
+    // The bug this gate guards: CloneEmpty() built a bare Extrema<TObs>(), so a statistic
+    // built with an injected comparer lost that ordering on every route passing through
+    // CloneEmpty. The fold route RunningStatisticBase.Fit(IEnumerable) folds values into
+    // CloneEmpty() first, so the copy computed its extremes with the default comparer and
+    // the merge handed those wrong extremes to the receiver. Clone() and a direct
+    // CloneEmpty() fit carry the same lost comparer. A descending comparer makes the two
+    // orderings pick different extremes from the same numbers, so each readout names the
+    // failure directly instead of hiding a tie.
+    [Fact]
+    public void Gate_GeneratedExtremaComparerSurvivesFoldCloneAndCloneEmptyRoutes()
+    {
+        Extrema<int> extrema = new(new DescendingIntComparer());
+
+        extrema.Fit([1, 2, 3]);
+        // The fold route runs the injected comparer on the copy before the merge reaches
+        // the receiver, so the descending extremes must survive that copy.
+        Assert.Equal(3, extrema.Min);
+        Assert.Equal(1, extrema.Max);
+        Assert.Equal(1, extrema.MinCount);
+        Assert.Equal(1, extrema.MaxCount);
+        Assert.Equal(3, extrema.Nobs);
+
+        var copy = extrema.Clone();
+        copy.Fit(4);
+        // Clone runs through CloneEmpty too, so the copy must still order descending:
+        // the largest number is the minimum under this comparer.
+        Assert.Equal(4, copy.Min);
+        Assert.Equal(1, copy.Max);
+        Assert.Equal(4, copy.Nobs);
+
+        var blank = extrema.CloneEmpty();
+        Assert.Equal(0, blank.Nobs);
+        blank.Fit([5, 6]);
+        Assert.Equal(6, blank.Min);
+        Assert.Equal(5, blank.Max);
+    }
+
+    internal sealed class DescendingIntComparer : IComparer<int>
+    {
+        // Reversing the int ordering is the cheapest way to make the default comparer and
+        // the injected one disagree about the same set of numbers.
+        public int Compare(int a, int b) => b.CompareTo(a);
     }
 
     // Null-collection rejection lives in AbstractRunningStatsTest.FitNullCollections_ThrowsStateUntouched.

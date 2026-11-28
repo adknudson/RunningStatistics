@@ -25,7 +25,6 @@ public sealed class CountMap<TObs> : RunningStatisticBase<TObs, CountMap<TObs>>,
     {
         // leave Comparer as null to indicate default comparer is to be used,
         // or to indicate that no ordering is possible
-        Comparer = null;
     }
 
     /// <summary>
@@ -156,10 +155,12 @@ public sealed class CountMap<TObs> : RunningStatisticBase<TObs, CountMap<TObs>>,
 
 
     /// <inheritdoc/>
+    /// <exception cref="ArgumentNullException">
+    /// Thrown when <paramref name="value"/> is null.
+    /// </exception>
     public override void Fit(TObs value)
     {
-        // TODO: should we allow injecting a Validator object?
-        // E.g. Validate(value);
+        Require.NotNull(value, nameof(value));
         UncheckedFit(value, 1);
     }
 
@@ -170,13 +171,15 @@ public sealed class CountMap<TObs> : RunningStatisticBase<TObs, CountMap<TObs>>,
     }
 
     /// <inheritdoc/>
+    /// <exception cref="ArgumentNullException">
+    /// Thrown when <paramref name="value"/> is null.
+    /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">
     /// Thrown when <paramref name="count"/> is negative.
     /// </exception>
     public override void Fit(TObs value, long count)
     {
-        // TODO: should we allow injecting a Validator object?
-        // E.g. Validate(value);
+        Require.NotNull(value, nameof(value));
         Require.NonNegative(count);
         if (count == 0) return; 
         UncheckedFit(value, count);

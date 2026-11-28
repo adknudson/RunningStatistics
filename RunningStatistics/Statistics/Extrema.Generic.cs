@@ -31,6 +31,7 @@ public sealed class Extrema<TObs> : RunningStatisticBase<TObs, Extrema<TObs>>
     /// <param name="comparer"></param>
     public Extrema(IComparer<TObs> comparer)
     {
+        Require.NotNull(comparer, nameof(comparer))
         _cmp = comparer;
     }
 
@@ -77,10 +78,17 @@ public sealed class Extrema<TObs> : RunningStatisticBase<TObs, Extrema<TObs>>
     
 
     /// <inheritdoc/>
+    /// <exception cref="ArgumentNullException">
+    /// Thrown when <paramref name="value"/> is null.
+    /// </exception>
     public override void Fit(TObs value)
     {
-        // TODO: should we allow injecting a Validator object?
-        // E.g. Validate(value);
+        // A total order has no room for null: Comparer<TObs>.Default demands a Comparable
+        // type, and a null handed to a comparer throws or orders arbitrarily. Refusing it
+        // here is the generic counterpart of the NotNaN guard on the double Extrema, and
+        // it keeps Min/Max free of nulls, so "empty" and "a null was fitted" cannot be
+        // confused.
+        Require.NotNull(value, nameof(value));
         UncheckedFit(value, 1);
     }
 
@@ -91,13 +99,20 @@ public sealed class Extrema<TObs> : RunningStatisticBase<TObs, Extrema<TObs>>
     }
 
     /// <inheritdoc/>
+    /// <exception cref="ArgumentNullException">
+    /// Thrown when <paramref name="value"/> is null.
+    /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">
     /// Thrown when <paramref name="count"/> is negative.
     /// </exception>
     public override void Fit(TObs value, long count)
     {
-        // TODO: should we allow injecting a Validator object?
-        // E.g. Validate(value);
+        // A total order has no room for null: Comparer<TObs>.Default demands a Comparable
+        // type, and a null handed to a comparer throws or orders arbitrarily. Refusing it
+        // here is the generic counterpart of the NotNaN guard on the double Extrema, and
+        // it keeps Min/Max free of nulls, so "empty" and "a null was fitted" cannot be
+        // confused.
+        Require.NotNull(value, nameof(value));
         Require.NonNegative(count);
         if (count == 0) return;
         UncheckedFit(value, count);
@@ -145,7 +160,11 @@ public sealed class Extrema<TObs> : RunningStatisticBase<TObs, Extrema<TObs>>
         _nobs = 0;
     }
 
-    public override Extrema<TObs> CloneEmpty() => new();
+    // The comparer must travel with the copy. The fold route in RunningStatisticBase
+    // builds its working copy through CloneEmpty(), and Clone() starts from it too, so
+    // a copy holding the default comparer would rank the same observations in another
+    // order and hand those wrong extremes to the merge that follows.
+    public override Extrema<TObs> CloneEmpty() => new(_cmp);
     
     public override void Merge(Extrema<TObs> other)
     {
