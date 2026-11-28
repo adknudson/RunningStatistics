@@ -506,6 +506,53 @@ public abstract class AbstractRunningStatsTest<TObs, TSelf>(
         // post-condition: rejected counts never touch state
         Assert.Equal(3, stat.Nobs);
     }
+    
+    // The collection overloads reject a null argument before they read it, and they fit
+    // nothing, so the statistic keeps the state it had. The two collection shapes share
+    // one fact because the base class and the classes that override the overloads all
+    // check the argument first.
+    [Fact]
+    public void FitNullCollections_ThrowsStateUntouched()
+    {
+        IRunningStatistic<TObs> stat = GenerateStatistic();
+        
+        stat.Fit(GenerateObservation(), 3);
+        
+        // pre-condition
+        Assert.Equal(3, stat.Nobs);
+        
+        Assert.Throws<ArgumentNullException>(() => stat.Fit((IEnumerable<TObs>)null));
+        Assert.Throws<ArgumentNullException>(() => stat.Fit((IEnumerable<KeyValuePair<TObs, long>>)null));
+        
+        // post-condition: rejected collections never touch state
+        Assert.Equal(3, stat.Nobs);
+    }
+    
+    // Pair batches follow the same all-or-nothing rule as value batches: the overload folds
+    // every pair into a fresh copy and merges that copy in only after every pair has been
+    // read, so a rejected pair leaves the statistic alone. This fact is shared because no
+    // statistic overrides the pair overload, and a negative count is the one rejection every
+    // statistic makes the same way. The unchecked pair route keeps its own partial behavior,
+    // which is why it is not covered here.
+    [Fact]
+    public void FitPairsWithNegativeCount_ThrowsStateUntouched()
+    {
+        IRunningStatistic<TObs> stat = GenerateStatistic();
+        
+        stat.Fit(GenerateObservation(), 3);
+        
+        // pre-condition
+        Assert.Equal(3, stat.Nobs);
+        
+        Assert.Throws<ArgumentOutOfRangeException>(() => stat.Fit(new List<KeyValuePair<TObs, long>>
+        {
+            new(GenerateObservation(), 2L),
+            new(GenerateObservation(), -1)
+        }));
+        
+        // post-condition: neither pair was applied, so the batch is all applied or not applied
+        Assert.Equal(3, stat.Nobs);
+    }
 
     [Fact]
     public void FitEmptyIterable_FreshIsNoOp()
