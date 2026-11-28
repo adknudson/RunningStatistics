@@ -73,6 +73,9 @@ public interface IRunningStatistic<TObs> : IRunningStatistic
     /// the statistic rejects, or a negative count, throws before the statistic changes at all,
     /// so the statistic keeps exactly the state it had before the call.
     /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// Thrown when <paramref name="count"/> is negative.
+    /// </exception>
     public void Fit(TObs value, long count);
 
     /// <summary>
@@ -122,6 +125,9 @@ public interface IRunningStatistic<TObs> : IRunningStatistic
     /// generator or a sequence larger than memory both work. Pairs after the rejected one
     /// are not read.
     /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// Thrown when the count in one of the pairs is negative.
+    /// </exception>
     public void Fit(IEnumerable<KeyValuePair<TObs, long>> keyValuePairs);
 
     /// <summary>
