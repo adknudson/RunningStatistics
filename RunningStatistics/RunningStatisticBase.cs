@@ -21,6 +21,8 @@ public abstract class RunningStatisticBase<TObs, TSelf> : IRunningStatistic<TObs
 
     public virtual void Fit(IEnumerable<TObs> values)
     {
+        // Folding into a copy and merging last is what gives the all-or-nothing promise:
+        // no value can reach this statistic until all of them have passed their checks.
         var stat = CloneEmpty();
         foreach (var value in values)
         {
@@ -31,16 +33,18 @@ public abstract class RunningStatisticBase<TObs, TSelf> : IRunningStatistic<TObs
 
     public virtual void UncheckedFit(IEnumerable<TObs> values)
     {
-        var stat = CloneEmpty();
+        // Writing into the receiver as it goes is the point of this route: no copy is made and
+        // no merge waits at the end, so a bad value can leave a partial fit behind.
         foreach (var value in values)
         {
-            stat.UncheckedFit(value);
+            UncheckedFit(value);
         }
-        Merge(stat);
     }
 
     public virtual void Fit(IEnumerable<KeyValuePair<TObs, long>> keyValuePairs)
     {
+        // Folding into a copy and merging last is what gives the all-or-nothing promise:
+        // no pair can reach this statistic until all of them have passed their checks.
         var stat = CloneEmpty();
         foreach (var (x, k) in keyValuePairs)
         {
@@ -51,12 +55,12 @@ public abstract class RunningStatisticBase<TObs, TSelf> : IRunningStatistic<TObs
 
     public virtual void UncheckedFit(IEnumerable<KeyValuePair<TObs, long>> keyValuePairs)
     {
-        var stat = CloneEmpty();
+        // Writing into the receiver as it goes is the point of this route: no copy is made and
+        // no merge waits at the end, so a bad pair can leave a partial fit behind.
         foreach (var (x, k) in keyValuePairs)
         {
-            stat.UncheckedFit(x, k);
+            UncheckedFit(x, k);
         }
-        Merge(stat);
     }
     
     public abstract void Reset();
