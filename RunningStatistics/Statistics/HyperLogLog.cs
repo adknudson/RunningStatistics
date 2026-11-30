@@ -4,21 +4,24 @@ using System.Collections.Generic;
 namespace RunningStatistics;
 
 /// <summary>
+/// <para>
 /// Estimates the number of distinct observations fitted. The sketch holds a register
 /// array of 2^p bytes, and that state never grows, however long the stream is. The
 /// estimate's standard error is near 1.04 / sqrt(2^p), relative to the distinct count.
-///
+/// </para>
+/// <para>
 /// The sketch layout is Flajolet, Fusy, Gandouet and Meunier's 2007 HyperLogLog. A
 /// hash maps every observation to a 64-bit value. The top p bits pick a register.
-/// The register keeps the longest run of leading zeros seen in the bits under those
-/// p.
-///
+/// The register keeps the longest run of leading zeros seen in the bits under those p.
+/// </para>
+/// <para>
 /// The readout uses Otmar Ertl's estimator ("New cardinality estimation algorithms
 /// for HyperLogLog sketches", 2017, https://arxiv.org/abs/1702.01284). Two
 /// corrections, sigma for empty registers and tau for saturated ones, take the role
 /// of the 2007 paper's empirical small-range and large-range cases. One formula is
 /// therefore unbiased across the whole cardinality range, and it needs no lookup
 /// tables.
+/// </para>
 /// </summary>
 /// <remarks>
 /// The state is the register array alone. It costs 2^p bytes for every stream. The
@@ -224,7 +227,7 @@ public sealed class HyperLogLog<TObs> : RunningStatisticBase<TObs, HyperLogLog<T
     /// </summary>
     private void Observe(TObs value)
     {
-        var hash = _hasher is null ? DefaultHash(value) : _hasher(value);
+        var hash = _hasher(value);
 
         // The top precision bits pick the register; the bits under them contribute the
         // rank. The register stores the longest run of leading zeros in those bits plus
