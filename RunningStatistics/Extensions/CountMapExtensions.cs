@@ -2,7 +2,7 @@
 
 namespace RunningStatistics;
 
-public static partial class CountMapExtensions
+public static class CountMapExtensions
 {
     extension<T>(CountMap<T> countMap) where T : INumberBase<T>
     {       

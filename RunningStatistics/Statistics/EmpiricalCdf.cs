@@ -1,5 +1,4 @@
 ﻿using System;
-using System.Collections.Generic;
 
 namespace RunningStatistics;
 
@@ -157,7 +156,7 @@ public sealed class EmpiricalCdf : RunningStatisticBase<double, EmpiricalCdf>
             {
                 // The weight's denominator is flushed plus at least one window of
                 // observations, never below numBins, so alpha stays in (0, 1].
-                var alpha = (double)numBins / (flushed + j * (long)numBins);
+                var alpha = (double)numBins / (flushed + j * numBins);
                 for (var s = 0; s < numBins; s++)
                 {
                     _buffer[s] = value;
@@ -236,7 +235,7 @@ public sealed class EmpiricalCdf : RunningStatisticBase<double, EmpiricalCdf>
         // must instead replay observations still sitting in that buffer, rather
         // than represent them through those slots.
         var otherPartial = empiricalCdf.Nobs % NumBins;
-        var thisFlushed = Nobs - (Nobs % NumBins);
+        var thisFlushed = Nobs - Nobs % NumBins;
         var otherFlushed = empiricalCdf.Nobs - otherPartial;
 
         var flushedTotal = thisFlushed + otherFlushed;
@@ -317,7 +316,7 @@ public sealed class EmpiricalCdf : RunningStatisticBase<double, EmpiricalCdf>
         // read before anything here mutates this object or its extrema. This object's
         // flushed region runs on its own bin count, the other's on the other's.
         var otherPartial = empiricalCdf.Nobs % empiricalCdf.NumBins;
-        var thisFlushed = Nobs - (Nobs % NumBins);
+        var thisFlushed = Nobs - Nobs % NumBins;
         var otherFlushed = empiricalCdf.Nobs - otherPartial;
 
         // A side with no flushed observation contributes no curve at all, so a pair that
@@ -401,14 +400,12 @@ public sealed class EmpiricalCdf : RunningStatisticBase<double, EmpiricalCdf>
             return double.NaN;
         }
 
-        if (p == 0)
+        switch (p)
         {
-            return Min;
-        }
-
-        if (p == 1)
-        {
-            return Max;
+            case 0:
+                return Min;
+            case 1:
+                return Max;
         }
 
         // The interpolation window: the minimum, the bins in order, then the maximum.

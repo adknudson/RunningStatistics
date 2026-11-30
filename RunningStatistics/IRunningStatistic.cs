@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace RunningStatistics;
@@ -196,7 +197,7 @@ public interface IRunningStatistic<TObs, TSelf> : IRunningStatistic<TObs>
     /// <summary>
     /// Creates a deep copy of the running statistic. The default implementation in
     /// <see cref="RunningStatisticBase{TObs,TSelf}"/> calls <see cref="CloneEmpty"/> and then
-    /// <see cref="Merge"/>. Those two members decide whether <see cref="Clone"/> is correct.
+    /// <see cref="Merge(TSelf)"/>. Those two members decide whether <see cref="Clone"/> is correct.
     /// </summary>
     /// <returns>A copy with the same concrete type.</returns>
     public new TSelf Clone();
@@ -204,7 +205,7 @@ public interface IRunningStatistic<TObs, TSelf> : IRunningStatistic<TObs>
     /// <summary>
     /// Merges the values from another running statistic of the same concrete type into this
     /// instance. This method is the type-safe counterpart to
-    /// <see cref="IRunningStatistic{TObs}.UnsafeMerge"/>. The default <see cref="Clone"/>
+    /// <see cref="IRunningStatistic{TObs}.UnsafeMerge(IRunningStatistic{TObs})"/>. The default <see cref="Clone"/>
     /// implementation also calls it.
     /// </summary>
     public void Merge(TSelf other);

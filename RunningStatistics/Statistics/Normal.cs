@@ -123,9 +123,8 @@ public sealed class Normal : RunningStatisticBase<double, Normal>
         // two folds share the total instead of walking the batch twice.
         var total = 0.0;
         var correction = 0.0;
-        for (var i = 0; i < values.Count; i++)
+        foreach (var x in values)
         {
-            var x = values[i];
             var t = total + x;
             // A saturated total would send infinities through the two-sum below and turn the
             // batch average into NaN, so the collection step is skipped there and the

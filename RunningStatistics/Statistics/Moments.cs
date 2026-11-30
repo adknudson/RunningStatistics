@@ -191,7 +191,7 @@ public sealed class Moments : RunningStatisticBase<double, Moments>
     // The batch plays the role of the constant block in the pairwise update: its mean is
     // the batch average and its central sums are the sums about that mean. The shifts
     // measure how far each side's mean sits from the combined mean.
-    internal void UncheckedFit(List<double> values)
+    private void UncheckedFit(List<double> values)
     {
         checked { _nobs += values.Count; }
 
@@ -199,9 +199,10 @@ public sealed class Moments : RunningStatisticBase<double, Moments>
         var c2 = 0.0;
         var c3 = 0.0;
         var c4 = 0.0;
-        for (var i = 0; i < values.Count; i++)
+        
+        foreach (var value in values)
         {
-            var dx = values[i] - mean;
+            var dx = value - mean;
             var dx2 = dx * dx;
             c2 += dx2;
             c3 += dx2 * dx;
@@ -246,7 +247,7 @@ public sealed class Moments : RunningStatisticBase<double, Moments>
     /// the Normal batch route use, so a batch of canceling terms keeps the ones a plain
     /// fold would drop. The central sums are taken about this mean.
     /// </summary>
-    internal static double BatchAverage(List<double> values)
+    private static double BatchAverage(List<double> values)
     {
         var total = 0.0;
         var correction = 0.0;

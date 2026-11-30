@@ -1,4 +1,5 @@
-﻿using System.Collections;
+﻿using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -329,19 +330,16 @@ public sealed class CountMap<TObs> : RunningStatisticBase<TObs, CountMap<TObs>>,
             throw new KeyNotFoundException("The count map is empty. The quantile does not exist.");
         }
 
-        // The end keys come through the non-throwing helpers rather than through the MinKey
-        // and MaxKey readouts, so this scan does not depend on how those readouts report a
-        // missing extreme. The empty map is rejected above, so the helpers cannot fail here;
-        // the fall-through still throws the KeyNotFoundException the old extension body did.
-        if (p <= 0)
+        switch (p)
         {
-            if (TryGetMinKey(comparer, out var minKey)) return minKey;
-            throw new KeyNotFoundException("The minimum key does not exist.");
-        }
-        if (p >= 1)
-        {
-            if (TryGetMaxKey(comparer, out var maxKey)) return maxKey;
-            throw new KeyNotFoundException("The maximum key does not exist.");
+            // The end keys come through the non-throwing helpers rather than through the MinKey
+            // and MaxKey readouts, so this scan does not depend on how those readouts report a
+            // missing extreme. The empty map is rejected above, so the helpers cannot fail here;
+            // the fall-through still throws the KeyNotFoundException the old extension body did.
+            case <= 0:
+                return TryGetMinKey(comparer, out var minKey) ? minKey : throw new KeyNotFoundException("The minimum key does not exist.");
+            case >= 1:
+                return TryGetMaxKey(comparer, out var maxKey) ? maxKey : throw new KeyNotFoundException("The maximum key does not exist.");
         }
 
         var cdf = 0.0;

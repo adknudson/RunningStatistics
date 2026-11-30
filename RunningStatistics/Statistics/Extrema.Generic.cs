@@ -44,7 +44,7 @@ public sealed class Extrema<TObs> : RunningStatisticBase<TObs, Extrema<TObs>>
     /// <remarks>
     /// A generic observation type has no NaN to hand back, so an empty statistic reports its
     /// missing extreme by throwing, the counterpart of the NaN readouts on numeric statistics.
-    /// Use <see cref="TryGetMin{TObs}(out TObs)"/> when a non-throwing read is needed.
+    /// Use <see cref="TryGetMin"/> when a non-throwing read is needed.
     /// </remarks>
     /// <exception cref="InvalidOperationException">Thrown when no observations have been fitted.</exception>
     public TObs Min => _nobs > 0
@@ -57,7 +57,7 @@ public sealed class Extrema<TObs> : RunningStatisticBase<TObs, Extrema<TObs>>
     /// <remarks>
     /// A generic observation type has no NaN to hand back, so an empty statistic reports its
     /// missing extreme by throwing, the counterpart of the NaN readouts on numeric statistics.
-    /// Use <see cref="TryGetMax{TObs}(out TObs)"/> when a non-throwing read is needed.
+    /// Use <see cref="TryGetMax"/> when a non-throwing read is needed.
     /// </remarks>
     /// <exception cref="InvalidOperationException">Thrown when no observations have been fitted.</exception>
     public TObs Max => _nobs > 0

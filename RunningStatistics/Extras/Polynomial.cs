@@ -6,11 +6,8 @@ internal static class Polynomial
 {
     public static double Evaluate(double z, params double[] coefficients)
     {
-        if (coefficients is null)
-        {
-            throw new ArgumentNullException(nameof(coefficients));
-        }
-        
+        ArgumentNullException.ThrowIfNull(coefficients);
+
         var n = coefficients.Length;
         if (n == 0)
         {

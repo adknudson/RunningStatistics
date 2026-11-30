@@ -1,5 +1,5 @@
 ﻿using System;
-using System.Collections.Generic;
+// ReSharper disable ConvertToAutoPropertyWithPrivateSetter
 
 namespace RunningStatistics;
 

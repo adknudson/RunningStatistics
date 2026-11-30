@@ -2,6 +2,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+// ReSharper disable CompareOfFloatsByEqualityOperator
 
 namespace RunningStatistics;
 
@@ -235,7 +236,7 @@ public sealed class Histogram : RunningStatisticBase<double, Histogram>, IEnumer
     /// The constructor leaves the edges sorted, distinct and free of NaN, so the
     /// comparisons below are total and a window halving search is well defined. The
     /// window keeps the invariant that <c>_edges[low]</c> is at or below the value
-    /// while <c>_edges[high]</c> is above it. The checks in <see cref="UncheckedFit" />
+    /// while <c>_edges[high]</c> is above it. The checks in <see cref="UncheckedFit(double)" />
     /// set that window before this method runs, which is also why the value can
     /// never sit on an outer edge here.
     /// </summary>
@@ -471,9 +472,9 @@ public sealed class Histogram : RunningStatisticBase<double, Histogram>, IEnumer
         /// <exception cref="InvalidOperationException">Thrown when the bin encounters an unexpected state.</exception>
         internal bool Contains(double value)
         {
-            // strictly outside of the bin
+            // strictly outside the bin
             if (value < Lower || value > Upper) return false;
-            // strictly inside of the bin
+            // strictly inside the bin
             if (Lower < value && value < Upper) return true;
 
             // potentially on the boundary

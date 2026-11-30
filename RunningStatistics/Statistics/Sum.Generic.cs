@@ -59,15 +59,16 @@ public sealed class Sum<TObs> : RunningStatisticBase<TObs, Sum<TObs>>
     public override void Fit(TObs value, long count)
     {
         Require.NonNegative(count);
-        if (count == 0) return;
-
-        if (count == 1)
+        switch (count)
         {
-            UncheckedFit(value);
-        }
-        else
-        {
-            UncheckedFit(value, count);
+            case 0:
+                return;
+            case 1:
+                UncheckedFit(value);
+                break;
+            default:
+                UncheckedFit(value, count);
+                break;
         }
     }
 

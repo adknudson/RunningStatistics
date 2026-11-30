@@ -104,16 +104,16 @@ public abstract class RunningStatisticBase<TObs, TSelf> : IRunningStatistic<TObs
     /// Merge one or more running statistics together into a new instance. If you supply only a source
     /// statistic, the method returns a clone of that statistic.
     /// </summary>
-    /// <param name="sourceStatistic">The running statistic which acts as the base for the returned statistic.</param>
-    /// <param name="stats">Other statistics to merge into the new instance.</param>
+    /// <param name="sourceStat">The running statistic which acts as the base for the returned statistic.</param>
+    /// <param name="otherStats">Other statistics to merge into the new instance.</param>
     /// <returns>A new instance of a running statistic.</returns>
-    public static TSelf Merge(TSelf sourceStatistic, params TSelf[] stats)
+    public static TSelf Merge(TSelf sourceStat, params TSelf[] otherStats)
     {
-        var newStat = sourceStatistic.Clone();
+        var newStat = sourceStat.Clone();
         
-        foreach (var stat in stats)
+        foreach (var otherStat in otherStats)
         {
-            newStat.Merge(stat);
+            newStat.Merge(otherStat);
         }
 
         return newStat;

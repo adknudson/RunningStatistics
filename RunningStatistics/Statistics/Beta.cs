@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+﻿using System;
 
 namespace RunningStatistics;
 
@@ -73,9 +73,9 @@ public sealed partial class Beta : RunningStatisticBase<bool, Beta>
     {
         get
         {
-            var a_plus_b = (double)(_a + _b);
+            var aPlusB = (double)(_a + _b);
             return _a > 0 && _b > 0
-                ? (double)_a * _b / (a_plus_b * a_plus_b * (a_plus_b + 1.0))
+                ? (double)_a * _b / (aPlusB * aPlusB * (aPlusB + 1.0))
                 : double.NaN;
         }
     }
@@ -141,7 +141,7 @@ public sealed partial class Beta : RunningStatisticBase<bool, Beta>
     
     public override Beta CloneEmpty() => new();
 
-    public override Beta Clone() => new Beta(_a, _b);
+    public override Beta Clone() => new(_a, _b);
 
     public override void Merge(Beta other)
     {
