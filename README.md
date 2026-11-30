@@ -23,11 +23,12 @@ Supports .NET 10+. If you need support for an older framework, use version 3 of 
 | Moments       | `double`                                                           | `Mean`, `Variance`, `StandardDeviation`, `Skewness`, `Kurtosis`, `ExcessKurtosis`                    |
 | EmpiricalCdf  | `double`, into `numBins` bins (default 200)                        | `NumBins`, `Quantile(p)`, `Cdf(x)`, `Median`, `Min`, `Max`                                           |
 | Histogram     | `double`, into bins given as `edges`                               | `NumBins`, `Bins`, `Edges`, `OutOfBoundsCounts`, `LeftClosed`, `EndsClosed`, iteration over `Bin`s with `Lower`, `Upper`, `Midpoint`, `Nobs` |
+| BoundedHistogram | `double`, into at most `maxBins` adaptive bins (default 1000)      | `NumBins`, `MaxBins`, `Bins`, `Edges`, `Min`, `Max`, `Mean`, `Median`, `Quantile(p)`, `Cdf(x)`, iteration over `Bin`s with `Center`, `Nobs` |
 | CountMap\<T\> | any type                                                           | a read-only dictionary (`this[key]`, `Count`, `Keys`, `Values`); `UniqueObs`, `Mode`, `Median`, `Quantile(p)`, `MinKey`, `MaxKey`, `TryGetMinKey`, `TryGetMaxKey`; `Mean`, `Variance`, `StandardDeviation`, `Skewness`, `Kurtosis`, `ExcessKurtosis`, `Sum` as extensions for numeric keys |
 | Normal        | `double`                                                           | `Mean`, `Variance`, `StandardDeviation`, `Pdf(x)`, `Cdf(x)`, `Quantile(p)`                           |
 | Beta          | `bool`                                                             | `Successes`, `Failures`, `Mean`, `Median`, `Mode`, `Variance`, `Pdf(x)`, `Cdf(x)`, `Quantile(p)`     |
 
-Numeric readouts report `NaN` when there are too few observations, instead of throwing; the `TryGet` variants report whether a value exists and return it through an out-parameter. `Histogram` and `EmpiricalCdf` offer `InexactMerge`, an explicit opt-in approximate merge; `Merge` throws `ArgumentException` for incompatible statistics.
+Numeric readouts report `NaN` when there are too few observations, instead of throwing; the `TryGet` variants report whether a value exists and return it through an out-parameter. `Histogram`, `EmpiricalCdf` and `BoundedHistogram` offer `InexactMerge`, an explicit opt-in approximate merge; `Merge` throws `ArgumentException` for incompatible statistics.
 
 ### CountMap versatility
 
