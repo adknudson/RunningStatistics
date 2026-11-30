@@ -98,9 +98,7 @@ and provides default implementations when possible.
 
 ## Examples
 
-See the `RunningStatistics.Examples` project for more examples. `UsingACollectionOfStatistics.cs`
-mixes different statistics in one collection. `ImplementingACompoundStatistic.cs` builds a new
-statistic out of existing ones.
+See the `RunningStatistics.Examples` project for more examples.
 
 ### Basic Usage
 
