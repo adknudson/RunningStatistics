@@ -1,4 +1,6 @@
-﻿using Xunit;
+﻿using System;
+using System.Collections.Generic;
+using Xunit;
 
 namespace RunningStatistics.Tests.CountMap;
 
@@ -308,6 +310,119 @@ public partial class TestCountMap
         countMap.Fit(3, 1);
 
         Assert.Equal(2, countMap.Mode);
+    }
+    
+    // Tie rule, part one: keys 3 and 7 share the highest count 5. The map breaks the tie by
+    // key order with the default comparer, so the smaller key 3 wins. The second map holds the
+    // same keys and counts fitted in another order; it must report the same mode, because the
+    // readout no longer depends on the dictionary's iteration order.
+    [Fact]
+    public void Mode_TieSmallestKeyWins_FitOrderIndependent()
+    {
+        var first = new CountMap<int>();
+        first.Fit(7, 5);
+        first.Fit(3, 5);
+        first.Fit(1, 2);
+        var second = new CountMap<int>();
+        second.Fit(1, 2);
+        second.Fit(3, 5);
+        second.Fit(7, 5);
+
+        Assert.Equal(3, first.Mode);
+        Assert.Equal(3, second.Mode);
+    }
+    
+    // Tie rule, part two: the map's own comparer decides which tied key wins. Under the
+    // reversed ordering the larger integer sorts smaller, so the same 3-vs-7 tie now answers 7.
+    [Fact]
+    public void Mode_TieFollowsMapComparer()
+    {
+        var comparer = Comparer<int>.Create((x, y) => Comparer<int>.Default.Compare(y, x));
+        var countMap = new CountMap<int>(comparer);
+        countMap.Fit(7, 5);
+        countMap.Fit(3, 5);
+
+        Assert.Equal(7, countMap.Mode);
+    }
+    
+    // An empty map has no mode. The readout throws KeyNotFoundException, the generic-key
+    // counterpart of the NaN readouts on numeric statistics.
+    [Fact]
+    public void Mode_ThrowsKeyNotFound_WhenEmpty()
+    {
+        var countMap = new CountMap<int>();
+
+        Assert.Throws<KeyNotFoundException>(() => countMap.Mode);
+    }
+    
+    // The CDF at a fitted key counts that key's own observations: keys 1, 3 and 7 hold counts
+    // 2, 5 and 3 of ten observations, so at key 3 the cumulative share is (2 + 5) / 10. Below
+    // the minimum nothing has accumulated yet, and at the maximum the whole sample has.
+    [Fact]
+    public void Cdf_ReturnsCumulativeShareAtOrBelowKey()
+    {
+        var countMap = new CountMap<int>();
+        countMap.Fit(1, 2);
+        countMap.Fit(3, 5);
+        countMap.Fit(7, 3);
+
+        Assert.Equal(0.7, countMap.Cdf(3), 10);
+        Assert.True(countMap.Cdf(0) == 0.0);
+        Assert.Equal(1.0, countMap.Cdf(7), 10);
+    }
+    
+    // Point evaluation, not key lookup: key 2 was never fitted, but the key 1 below it has,
+    // so the CDF at 2 answers that lower step, 2 / 10.
+    [Fact]
+    public void Cdf_EvaluatesUnfittedKeysAgainstFittedOnes()
+    {
+        var countMap = new CountMap<int>();
+        countMap.Fit(1, 2);
+        countMap.Fit(3, 5);
+        countMap.Fit(7, 3);
+
+        Assert.Equal(0.2, countMap.Cdf(2), 10);
+    }
+    
+    // The comparer argument decides the ordering the share accumulates under. With the
+    // reversed ordering, "at or below 3" means the integers 3 and up, holding 5 + 3 of ten.
+    [Fact]
+    public void Cdf_FollowsComparerArgument()
+    {
+        var countMap = new CountMap<int>();
+        countMap.Fit(1, 2);
+        countMap.Fit(3, 5);
+        countMap.Fit(7, 3);
+
+        var reverse = Comparer<int>.Create((x, y) => Comparer<int>.Default.Compare(y, x));
+        Assert.Equal(0.8, countMap.Cdf(3, reverse), 10);
+    }
+    
+    // An empty map has no distribution. The readout answers NaN, the convention for the
+    // double-valued readouts, not the KeyNotFoundException the key-valued reads throw.
+    [Fact]
+    public void Cdf_IsNaNWhenEmpty()
+    {
+        var countMap = new CountMap<int>();
+
+        Assert.True(double.IsNaN(countMap.Cdf(5)));
+    }
+    
+    // The pair follows the generalized-inverse convention the docs advertise: feeding the
+    // quantile back through the CDF lands at or above the probability it came from, for
+    // every tested p. The identity holds because both reads share one cumulative scan.
+    [Fact]
+    public void Cdf_QuantileFollowGeneralizedInverse()
+    {
+        var countMap = new CountMap<int>();
+        countMap.Fit(1, 2);
+        countMap.Fit(3, 5);
+        countMap.Fit(7, 3);
+
+        Assert.True(countMap.Cdf(countMap.Quantile(0.1)) >= 0.1);
+        Assert.True(countMap.Cdf(countMap.Quantile(0.5)) >= 0.5);
+        Assert.True(countMap.Cdf(countMap.Quantile(0.7)) >= 0.7);
+        Assert.True(countMap.Cdf(countMap.Quantile(0.95)) >= 0.95);
     }
     
     [Fact]

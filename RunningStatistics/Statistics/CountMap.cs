@@ -15,17 +15,22 @@ namespace RunningStatistics;
 public sealed class CountMap<TObs> : RunningStatisticBase<TObs, CountMap<TObs>>, IReadOnlyDictionary<TObs, long> 
     where TObs : notnull
 {
-    private readonly Dictionary<TObs, long> _dict = [];
+    private readonly Dictionary<TObs, long> _dict;
     private long _nobs;
+
+    // the capacity this object was built with, kept so CloneEmpty hands the clone the
+    // same configuration rather than a default-sized dictionary
+    private readonly int _capacity;
 
 
     /// <summary>
-    /// Creates a CountMap object with the default observation comparer.
+    /// Creates a CountMap object with the default observation comparer and equality comparer.
     /// </summary>
     public CountMap()
     {
         // leave Comparer as null to indicate default comparer is to be used,
         // or to indicate that no ordering is possible
+        _dict = [];
     }
 
     /// <summary>
@@ -34,6 +39,88 @@ public sealed class CountMap<TObs> : RunningStatisticBase<TObs, CountMap<TObs>>,
     public CountMap(IComparer<TObs>? comparer)
     {
         Comparer = comparer;
+        _dict = new Dictionary<TObs, long>();
+    }
+
+    /// <summary>
+    /// Creates a CountMap object with the given observation equality comparer for its backing
+    /// dictionary and the default observation comparer.
+    /// </summary>
+    public CountMap(IEqualityComparer<TObs>? equalityComparer)
+    {
+        EqualityComparer = equalityComparer;
+        _dict = new Dictionary<TObs, long>(equalityComparer);
+    }
+
+    /// <summary>
+    /// Creates a CountMap object with the given observation comparer and observation equality
+    /// comparer for its backing dictionary.
+    /// </summary>
+    public CountMap(IComparer<TObs>? comparer, IEqualityComparer<TObs>? equalityComparer)
+    {
+        Comparer = comparer;
+        EqualityComparer = equalityComparer;
+        _dict = new Dictionary<TObs, long>(equalityComparer);
+    }
+
+    /// <summary>
+    /// Creates a CountMap object whose backing dictionary pre-reserves room for the given
+    /// number of unique observations, with the default observation comparer and equality
+    /// comparer.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// Thrown when <paramref name="capacity"/> is negative.
+    /// </exception>
+    public CountMap(int capacity)
+    {
+        Require.NonNegative(capacity);
+        _capacity = capacity;
+        _dict = new Dictionary<TObs, long>(capacity);
+    }
+
+    /// <summary>
+    /// Creates a CountMap object with the given initial capacity and observation comparer.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// Thrown when <paramref name="capacity"/> is negative.
+    /// </exception>
+    public CountMap(int capacity, IComparer<TObs>? comparer)
+    {
+        Require.NonNegative(capacity);
+        _capacity = capacity;
+        Comparer = comparer;
+        _dict = new Dictionary<TObs, long>(capacity);
+    }
+
+    /// <summary>
+    /// Creates a CountMap object with the given initial capacity and observation equality
+    /// comparer for its backing dictionary.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// Thrown when <paramref name="capacity"/> is negative.
+    /// </exception>
+    public CountMap(int capacity, IEqualityComparer<TObs>? equalityComparer)
+    {
+        Require.NonNegative(capacity);
+        _capacity = capacity;
+        EqualityComparer = equalityComparer;
+        _dict = new Dictionary<TObs, long>(capacity, equalityComparer);
+    }
+
+    /// <summary>
+    /// Creates a CountMap object with the given initial capacity, observation comparer and
+    /// observation equality comparer for its backing dictionary.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// Thrown when <paramref name="capacity"/> is negative.
+    /// </exception>
+    public CountMap(int capacity, IComparer<TObs>? comparer, IEqualityComparer<TObs>? equalityComparer)
+    {
+        Require.NonNegative(capacity);
+        _capacity = capacity;
+        Comparer = comparer;
+        EqualityComparer = equalityComparer;
+        _dict = new Dictionary<TObs, long>(capacity, equalityComparer);
     }
     
     
@@ -107,38 +194,25 @@ public sealed class CountMap<TObs> : RunningStatisticBase<TObs, CountMap<TObs>>,
     /// Gets the value comparer used for ordering observations.
     /// </summary>
     public IComparer<TObs>? Comparer { get; }
+
+    /// <summary>
+    /// Gets the equality comparer used by the backing dictionary for key equality.
+    /// </summary>
+    public IEqualityComparer<TObs>? EqualityComparer { get; }
     
     /// <summary>
-    /// Gets the observation with the highest count.
+    /// Gets the observation with the highest count. When several observations share the highest
+    /// count, the smallest key wins the tie, ordered by the comparer the map was built with, or
+    /// by the default comparer when the map has none. The readout is the same no matter the order
+    /// the keys were fitted, and two maps holding the same observations answer the same mode.
+    /// Use <see cref="TryGetMode(out TObs)"/> when a non-throwing read is needed, or the
+    /// <see cref="TryGetMode(IComparer&lt;TObs&gt;?, out TObs)"/> overload when the tie should be
+    /// broken by another ordering.
     /// </summary>
-    /// <remarks>
-    /// The map's own iteration order decides which observation is reported when several share
-    /// the highest count, exactly as it did while this read was the
-    /// <c>CountMapExtensions.Mode</c> extension method.
-    /// </remarks>
     /// <exception cref="KeyNotFoundException">Thrown when the count map has no observations, or when the mode cannot be found.</exception>
-    public TObs Mode
-    {
-        get
-        {
-            if (Nobs == 0)
-            {
-                throw new KeyNotFoundException("Nobs == 0. The mode does not exist.");
-            }
-
-            TObs? mode = default;
-            var maxCount = 0L;
-
-            foreach (var kvp in this)
-            {
-                if (kvp.Value <= maxCount) continue;
-                mode = kvp.Key;
-                maxCount = kvp.Value;
-            }
-
-            return mode ?? throw new KeyNotFoundException("No mode was found.");
-        }
-    }
+    public TObs Mode => TryGetMode(out var mode)
+        ? mode
+        : throw new KeyNotFoundException("The mode does not exist.");
     
     /// <summary>
     /// Gets the median of a CountMap, that is the result of <c>Quantile(0.5)</c>.
@@ -208,7 +282,9 @@ public sealed class CountMap<TObs> : RunningStatisticBase<TObs, CountMap<TObs>>,
         _nobs = 0;
     }
     
-    public override CountMap<TObs> CloneEmpty() => new(Comparer);
+    // the clone keeps the ordering comparer, the dictionary's equality comparer and the
+    // reserved capacity it was built with, so a clone-then-merge does not rehash
+    public override CountMap<TObs> CloneEmpty() => new(_capacity, Comparer, EqualityComparer);
     
     public bool ContainsKey(TObs key) => _dict.ContainsKey(key);
     
@@ -297,6 +373,55 @@ public sealed class CountMap<TObs> : RunningStatisticBase<TObs, CountMap<TObs>>,
     public bool TryGetMaxKey(out TObs key) => TryGetMaxKey(Comparer, out key);
     
     /// <summary>
+    /// Stores the observation with the highest count in the given reference and reports whether
+    /// one exists. The method does not throw for an empty map. When several observations share
+    /// the highest count, the smallest key wins the tie, ordered by the given comparer, or by
+    /// the default comparer when none is given.
+    /// </summary>
+    /// <param name="comparer">The comparer to use for breaking count ties.
+    /// If null, the method uses the default comparer.</param>
+    /// <param name="key">Receives the observation with the highest count, or the default of the
+    /// observation type when the map is empty.</param>
+    /// <returns>True when the map holds at least one observation, false when it is empty.</returns>
+    public bool TryGetMode(IComparer<TObs>? comparer, out TObs key)
+    {
+        comparer ??= Comparer<TObs>.Default;
+
+        // The flag, not a null sentinel, tracks whether a mode candidate was seen: the
+        // observation type may be a value type, where a default-filled local is never null.
+        TObs mode = default!;
+        var maxCount = 0L;
+        var found = false;
+
+        foreach (var (entry, count) in this)
+        {
+            // A candidate takes over when it beats the running count outright, or ties it and
+            // orders smaller under the comparer, so the winner does not depend on iteration
+            // order. The flag also seeds the running mode with the first entry.
+            if (!found || count > maxCount || (count == maxCount && comparer.Compare(entry, mode) < 0))
+            {
+                mode = entry;
+                maxCount = count;
+                found = true;
+            }
+        }
+
+        key = mode;
+        return found;
+    }
+    
+    /// <summary>
+    /// Stores the observation with the highest count in the given reference and reports whether
+    /// one exists. The method does not throw for an empty map. When several observations share
+    /// the highest count, the smallest key wins the tie, ordered by the comparer the map was
+    /// built with, or by the default comparer when the map has none.
+    /// </summary>
+    /// <param name="key">Receives the observation with the highest count, or the default of the
+    /// observation type when the map is empty.</param>
+    /// <returns>True when the map holds at least one observation, false when it is empty.</returns>
+    public bool TryGetMode(out TObs key) => TryGetMode(Comparer, out key);
+    
+    /// <summary>
     /// Gets the p-th quantile of a CountMap, with the keys ordered by the given comparer.
     /// If <c>p</c> is less than or equal to 0, the method returns the minimum key.
     /// If <c>p</c> is greater than or equal to 1, the method returns the maximum key.
@@ -367,6 +492,54 @@ public sealed class CountMap<TObs> : RunningStatisticBase<TObs, CountMap<TObs>>,
     /// has no comparer, the method uses the default comparer instead.
     /// </remarks>
     public TObs Quantile(double p) => Quantile(p, Comparer);
+
+    /// <summary>
+    /// Gets the cumulative distribution value at a key: the share of the fitted observations
+    /// that compare less than or equal to it, ordered by the given comparer. The key does
+    /// not have to be one the map fitted; keys below it still count.
+    /// </summary>
+    /// <remarks>
+    /// This is the empirical CDF the <see cref="Quantile(double, IComparer&lt;TObs&gt;?)"/>
+    /// method inverts: the quantile is the generalized inverse of this function
+    /// (<c>Cdf(Quantile(p)) &gt;= p</c>), and both use the same cumulative-frequency scan
+    /// and the same tie convention (R type 1). The method reads the map, it does not
+    /// change it.
+    /// </remarks>
+    /// <param name="key">The key at which to evaluate the cumulative distribution.</param>
+    /// <param name="comparer">The comparer to use for ordering the keys.
+    /// If null, the method uses the default comparer.</param>
+    /// <returns>The probability that a fitted observation compares less than or equal to
+    /// <paramref name="key"/>; <c>NaN</c> when the map has no observations.</returns>
+    public double Cdf(TObs key, IComparer<TObs>? comparer)
+    {
+        if (Nobs == 0)
+        {
+            return double.NaN;
+        }
+
+        comparer ??= Comparer<TObs>.Default;
+
+        var below = 0L;
+        
+        foreach (var (entry, count) in this)
+        {
+            if (comparer.Compare(entry, key) <= 0)
+            {
+                below += count;
+            }
+        }
+
+        return (double)below / Nobs;
+    }
+
+    /// <summary>
+    /// Gets the cumulative distribution value at a key, ordered by the comparer the map
+    /// was built with, or by the default comparer when the map has none.
+    /// </summary>
+    /// <param name="key">The key at which to evaluate the cumulative distribution.</param>
+    /// <returns>The probability that a fitted observation compares less than or equal to
+    /// <paramref name="key"/>; <c>NaN</c> when the map has no observations.</returns>
+    public double Cdf(TObs key) => Cdf(key, Comparer);
 
     public IEnumerator<KeyValuePair<TObs, long>> GetEnumerator() => _dict.GetEnumerator();
 
