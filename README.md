@@ -29,6 +29,19 @@ Supports .NET 10+. If you need support for an older framework, use version 3 of 
 
 Numeric readouts report `NaN` when there are too few observations, instead of throwing; the `TryGet` variants report whether a value exists and return it through an out-parameter. `Histogram` and `EmpiricalCdf` offer `InexactMerge`, an explicit opt-in approximate merge; `Merge` throws `ArgumentException` for incompatible statistics.
 
+### CountMap versatility
+
+A `CountMap<T>` keeps the full histogram of everything it fitted — every unique observation and its count — so it can stand in for several other statistics at once. It answers mode, median, quantiles, extremes and cumulative distribution (`Mode`, `Median`, `Quantile(p)`, `Cdf(x)`, `MinKey`, `MaxKey`) exactly, and for numeric keys the extensions `Mean()`, `Sum()`, `Variance()`, `StandardDeviation()`, `Skewness()`, `Kurtosis()` and `ExcessKurtosis()`. Its entries are the value-and-count pairs every statistic's `Fit` overload takes, so one map can rebuild the stream inside any other statistic:
+
+```csharp
+var counts = new CountMap<double>();
+// ... fitted with observations ...
+var moments = new Moments();
+moments.Fit(counts); // replays the whole stream, one weighted fit per unique value
+```
+
+The trade-off is exactness against memory: the map keeps one entry per unique observation, so it is exact but grows with the data, while the binned `EmpiricalCdf` and `Histogram` stay small and approximate. See `AdvancedUsage/DerivingStatisticsFromCountMap.cs` in the examples project for the full tour.
+
 ## Common Interface
 
 All running statistics implement the following interfaces:
