@@ -5,12 +5,12 @@ using Xunit;
 namespace RunningStatistics.Tests.HyperLogLog;
 
 /// <summary>
-/// Correctness gates for HyperLogLog (issue #36). Every dataset is built from a fixed seed,
-/// so a red fact reproduces. A red fact means the sketch, the hash mixer, or the estimator
-/// broke: fix the implementation, and do not widen a band to make a fact pass. The bands
-/// here are six standard errors of the sketch plus one, about three times the spread the
-/// algorithm is designed to keep, so they catch a broken estimator or a weak hash, not an
-/// unlucky draw.
+/// Correctness gates for HyperLogLog (issue #36). Every dataset has a fixed seed, so a
+/// red fact reproduces exactly. A red fact means the sketch, the hash mixer or the
+/// estimator is wrong: fix the implementation, and do not widen a band to make a fact
+/// pass. Each band here is six standard errors of the sketch plus one, roughly three
+/// times the spread the algorithm keeps by design. That margin catches a broken
+/// estimator or a weak hash. An unlucky draw stays inside the band.
 /// </summary>
 public class TestHyperLogLog
 {

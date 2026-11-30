@@ -4,58 +4,62 @@ using System.Collections.Generic;
 namespace RunningStatistics;
 
 /// <summary>
-/// Represents a running statistic that estimates the number of distinct observations fitted,
-/// using a HyperLogLog sketch: a register array of 2^p bytes that never grows, whatever the
-/// stream holds. The estimate's standard error is near 1.04 / sqrt(2^p) relative to the
-/// distinct count.
+/// Estimates the number of distinct observations fitted. The sketch holds a register
+/// array of 2^p bytes, and that state never grows, however long the stream is. The
+/// estimate's standard error is near 1.04 / sqrt(2^p), relative to the distinct count.
 ///
-/// The sketch layout is Flajolet, Fusy, Gandouet and Meunier's 2007 HyperLogLog: every
-/// observation hashes to a 64-bit value, the top p bits pick a register, and the register
-/// keeps the longest run of zeros seen in the bits after those p. The readout uses Otmar
-/// Ertl's estimator ("New cardinality estimation algorithms for HyperLogLog sketches",
-/// 2017, https://arxiv.org/abs/1702.01284), whose zero-register and saturated-register
-/// corrections replace the 2007 paper's empirical small-range and large-range cases, so one
-/// formula is unbiased across the whole cardinality range, with no lookup tables.
+/// The sketch layout is Flajolet, Fusy, Gandouet and Meunier's 2007 HyperLogLog. A
+/// hash maps every observation to a 64-bit value. The top p bits pick a register.
+/// The register keeps the longest run of leading zeros seen in the bits under those
+/// p.
+///
+/// The readout uses Otmar Ertl's estimator ("New cardinality estimation algorithms
+/// for HyperLogLog sketches", 2017, https://arxiv.org/abs/1702.01284). Two
+/// corrections, sigma for empty registers and tau for saturated ones, take the role
+/// of the 2007 paper's empirical small-range and large-range cases. One formula is
+/// therefore unbiased across the whole cardinality range, and it needs no lookup
+/// tables.
 /// </summary>
 /// <remarks>
-/// The state is the register array alone: it costs 2^p bytes whatever the stream holds.
-/// The default hash of a <see cref="TObs"/> is its built-in hash pushed through a strong
-/// 64-bit bit mixer, because the built-in hash of a number is often close to identity —
-/// consecutive integers would otherwise land in registers that the estimator reads as one
-/// stream. A caller with a better hash for their type can hand it to a constructor.
-/// Estimates for cardinalities beyond 2^32 are limited by that built-in 32-bit hash; pass
-/// a 64-bit hash function if you need to count past that.
+/// The state is the register array alone. It costs 2^p bytes for every stream. The
+/// default hash of a <see cref="TObs"/> is its built-in hash pushed through a strong
+/// 64-bit bit mixer. The built-in hash of a number is often close to identity.
+/// Consecutive integers would otherwise land in registers that the estimator reads
+/// as one stream. Hand a constructor your own hash when your type has a better one.
+/// The built-in hash is 32 bits wide, so it caps the count near 2^32 distinct. Pass
+/// a 64-bit hash function to count past that.
 /// </remarks>
 public sealed class HyperLogLog<TObs> : RunningStatisticBase<TObs, HyperLogLog<TObs>>
     where TObs : notnull
 {
-    private byte[] _registers;
-    private int _precision;
+    private readonly byte[] _registers;
+    private readonly int _precision;
     private long _nobs;
-    private readonly Func<TObs, ulong> _hasher = null;
+    private readonly Func<TObs, ulong> _hasher;
 
     /// <summary>
-    /// The smallest register count worth having: 16 registers put the standard error above
-    /// a quarter, so the estimate says almost nothing below this.
+    /// The smallest precision worth having: 16 registers put the standard error above
+    /// a quarter, and below that the estimate says almost nothing.
     /// </summary>
     private const int MinPrecision = 4;
 
     /// <summary>
-    /// The largest register array this builds: 2^18 bytes is a quarter of a megabyte, and
-    /// its standard error, about 0.2%, is smaller than a byte array is worth paying for.
+    /// The largest register array this builds: 2^18 bytes, a quarter of a megabyte.
+    /// Its standard error is about 0.2%, and more memory than that buys accuracy
+    /// nobody needs.
     /// </summary>
     private const int MaxPrecision = 18;
 
     /// <summary>
-    /// The precision of the default constructor: 2^14 registers, 16 KB of state, about
-    /// 0.81% standard error. The common default across recent libraries.
+    /// The precision of the default constructor: 2^14 registers, 16 KB of state,
+    /// about 0.81% standard error. Recent libraries pick this default as well.
     /// </summary>
     private const int DefaultPrecision = 14;
 
     /// <summary>
-    /// 1 / (2 ln 2), the limit of the original alpha_m as the register count grows.
-    /// Ertl's estimator uses this at every precision; the per-size alpha special cases of
-    /// the 2007 paper are absorbed by its sigma and tau corrections instead.
+    /// 1 / (2 ln 2), the limit of the 2007 paper's alpha_m as the register count
+    /// grows. Ertl's estimator uses this value at every precision. The per-size
+    /// alpha special cases go away: its sigma and tau corrections absorb them.
     /// </summary>
     private const double AlphaInfinity = 0.5 / 0.69314718055994531;
 
@@ -66,6 +70,7 @@ public sealed class HyperLogLog<TObs> : RunningStatisticBase<TObs, HyperLogLog<T
     public HyperLogLog()
     {
         _precision = DefaultPrecision;
+        _hasher = DefaultHash;
         _registers = new byte[1 << _precision];
     }
 
@@ -79,6 +84,7 @@ public sealed class HyperLogLog<TObs> : RunningStatisticBase<TObs, HyperLogLog<T
     public HyperLogLog(int precision)
     {
         _precision = CheckedPrecision(precision);
+        _hasher = DefaultHash;
         _registers = new byte[1 << _precision];
     }
 
@@ -138,16 +144,16 @@ public sealed class HyperLogLog<TObs> : RunningStatisticBase<TObs, HyperLogLog<T
     /// The estimated number of distinct observations fitted, 0 for an empty estimator.
     /// </summary>
     /// <remarks>
-    /// The estimate's standard error is near 1.04 / sqrt(2^precision) for large distinct
-    /// counts; the estimator is unbiased across the whole cardinality range, so small
-    /// counts are usually exact or one or two apart rather than proportionally wrong.
+    /// For large distinct counts the standard error is near 1.04 / sqrt(2^precision).
+    /// The estimator is unbiased across the whole cardinality range, so a small count
+    /// is usually exact, or one or two apart, rather than wrong by a fraction of itself.
     /// </remarks>
-    public double Estimate => _Estimate();
+    public double Estimate => EstimateImpl();
 
     /// <summary>
     /// The theoretical standard error of the estimate, 1.04 / sqrt(2^precision),
-    /// relative to the distinct count. A multiple of this bounds the error: about
-    /// 95% of estimates miss by at most two of these.
+    /// relative to the distinct count. About 95% of estimates miss the distinct
+    /// count by at most two times this value.
     /// </summary>
     public double StandardError => 1.04 / Math.Sqrt((double)(1 << _precision));
 
@@ -170,15 +176,15 @@ public sealed class HyperLogLog<TObs> : RunningStatisticBase<TObs, HyperLogLog<T
     }
 
     /// <summary>
-    /// A repeat of an observation cannot change the register state: the update is a max,
-    /// and the same value hashes to the same register. The count only moves the observation
-    /// total, which the readouts of the other statistics need and this one does not.
+    /// Repeating an observation cannot change the register state. The update is a max,
+    /// and the repeat hashes to the same register. The count moves the observation
+    /// total, which other statistics read back and this one ignores.
     /// </summary>
     public override void UncheckedFit(TObs value, long count)
     {
         checked { _nobs += count; }
         if (count == 0) return;
-        _Observe(value);
+        Observe(value);
     }
 
     /// <inheritdoc/>
@@ -188,8 +194,7 @@ public sealed class HyperLogLog<TObs> : RunningStatisticBase<TObs, HyperLogLog<T
         for (var i = 0; i < _registers.Length; i++) _registers[i] = 0;
     }
 
-    public override HyperLogLog<TObs> CloneEmpty() =>
-        _hasher is null ? new(_precision) : new(_precision, _hasher);
+    public override HyperLogLog<TObs> CloneEmpty() => new(_precision, _hasher);
 
     public override void Merge(HyperLogLog<TObs> other)
     {
@@ -217,9 +222,9 @@ public sealed class HyperLogLog<TObs> : RunningStatisticBase<TObs, HyperLogLog<T
     /// <summary>
     /// Hashes one observation and folds it into the sketch.
     /// </summary>
-    private void _Observe(TObs value)
+    private void Observe(TObs value)
     {
-        var hash = _hasher is null ? _DefaultHash(value) : _hasher(value);
+        var hash = _hasher is null ? DefaultHash(value) : _hasher(value);
 
         // The top precision bits pick the register; the bits under them contribute the
         // rank. The register stores the longest run of leading zeros in those bits plus
@@ -237,12 +242,12 @@ public sealed class HyperLogLog<TObs> : RunningStatisticBase<TObs, HyperLogLog<T
 
     /// <summary>
     /// The default 64-bit hash: the built-in hash of the value pushed through a strong
-    /// bit mixer. The mixer is the last three steps of splitmix64. Without it, a type
-    /// whose built-in hash is close to identity — every integer type — feeds HyperLogLog
-    /// values whose low bits change and high bits do not, and the zero-run statistics
-    /// read such a stream as far fewer distinct items than it holds.
+    /// bit mixer, the last three steps of splitmix64. Without the mixer, types whose
+    /// built-in hash is close to identity, all the integer types among them, feed the
+    /// sketch values whose low bits change and whose high bits do not. The zero-run
+    /// statistics then read such a stream as far fewer distinct items than it holds.
     /// </summary>
-    private static ulong _DefaultHash(TObs value)
+    private static ulong DefaultHash(TObs value)
     {
         // The sign-extended built-in hash leaves the upper half of the word as 0s or 1s;
         // the multiplicative rounds below spread those bits across the whole word, so
@@ -255,12 +260,12 @@ public sealed class HyperLogLog<TObs> : RunningStatisticBase<TObs, HyperLogLog<T
 
     /// <summary>
     /// Ertl's estimator over the current register array. The raw harmonic mean of the
-    /// registers is biased at both ends of the cardinality range; Ertl replaces the two
-    /// empirical thresholds of the original paper with two correction terms read from the
-    /// register histogram itself, which is what makes the estimate unbiased at every
-    /// cardinality without any lookup tables.
+    /// registers is biased at both ends of the cardinality range. Ertl adds two
+    /// correction terms read from the register histogram itself, in place of the two
+    /// empirical thresholds of the original paper. That is what makes the estimate
+    /// unbiased at every cardinality, with no lookup tables.
     /// </summary>
-    private double _Estimate()
+    private double EstimateImpl()
     {
         var q = 64 - _precision;
 
@@ -290,8 +295,9 @@ public sealed class HyperLogLog<TObs> : RunningStatisticBase<TObs, HyperLogLog<T
     }
 
     /// <summary>
-    /// The correction for registers that are still zero: the fraction of registers never
-    /// set, and the term it adds replaces the 2007 paper's linear-counting case.
+    /// The correction for registers that are still zero. It takes a fraction of
+    /// registers never set, and the term it adds replaces the linear-counting case
+    /// of the 2007 paper.
     /// </summary>
     private static double Sigma(double x)
     {
@@ -318,8 +324,9 @@ public sealed class HyperLogLog<TObs> : RunningStatisticBase<TObs, HyperLogLog<T
     }
 
     /// <summary>
-    /// The correction for saturated registers: the fraction of registers that are NOT
-    /// saturated, and the term it adds replaces the 2007 paper's large-range case.
+    /// The correction for saturated registers. It takes the fraction of registers
+    /// that are not saturated, and the term it adds replaces the large-range case
+    /// of the 2007 paper.
     /// </summary>
     private static double Tau(double x)
     {
