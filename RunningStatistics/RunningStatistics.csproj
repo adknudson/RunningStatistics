@@ -28,6 +28,7 @@
 			- Replaced the raw power sums in Moments with a central-moment update that merges pairwise, guarding Skewness and Kurtosis to NaN below 3 and 4 observations, and Sum now carries a Kahan-compensated running total so cancellation-heavy streams read the true value.
 			- Relaxed Extrema.Generic to observations that supply an IComparer through a comparer constructor instead of requiring IComparable, and CloneEmpty carries that comparer so clones and fold routes rank observations in the order the statistic was built with.
 			- Consolidated performance work: single-value Fit fast paths, getters hoisted out of the per-observation routes, fused index-loop batch averages replacing the LINQ Average folds in the Variance and Normal routes, and binary-search bin lookups in Histogram and EmpiricalCdf.
+			- Added HyperLogLog{T}: estimates the number of distinct observations in a fixed register array of 2^p bytes (default 16 KB, about 0.81% standard error), with an exact associative, commutative merge and the readouts Estimate and StandardError.
 			- Dropped NETStandard 2.0/2.1, .NET 8 and .NET 9 support, so the library now targets only .NET 10.
 		</PackageReleaseNotes>
 	</PropertyGroup>
