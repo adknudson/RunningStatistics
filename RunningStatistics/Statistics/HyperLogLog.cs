@@ -141,13 +141,6 @@ public sealed class HyperLogLog<TObs> : RunningStatisticBase<TObs, HyperLogLog<T
     /// The estimate's standard error is near 1.04 / sqrt(2^precision) for large distinct
     /// counts; the estimator is unbiased across the whole cardinality range, so small
     /// counts are usually exact or one or two apart rather than proportionally wrong.
-    /// <para>
-    /// Reading walks all 2^precision registers plus the two correction series: about
-    /// 16 µs at p=12, about 63 µs at p=14 on a typical machine. Fitting stays around
-    /// 35 ns per observation whatever p is, so the readout suits occasional reads — the
-    /// end of a stream, or a monitoring interval — rather than a read after every
-    /// observation. Cache a read value yourself if you need one per fit.
-    /// </para>
     /// </remarks>
     public double Estimate => _Estimate();
 
