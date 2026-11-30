@@ -26,6 +26,7 @@ Supports .NET 10+. If you need support for an older framework, use version 3 of 
 | CountMap\<T\> | any type                                                           | a read-only dictionary (`this[key]`, `Count`, `Keys`, `Values`); `UniqueObs`, `Mode`, `Median`, `Quantile(p)`, `MinKey`, `MaxKey`, `TryGetMinKey`, `TryGetMaxKey`; `Mean`, `Variance`, `StandardDeviation`, `Skewness`, `Kurtosis`, `ExcessKurtosis`, `Sum` as extensions for numeric keys |
 | Normal        | `double`                                                           | `Mean`, `Variance`, `StandardDeviation`, `Pdf(x)`, `Cdf(x)`, `Quantile(p)`                           |
 | Beta          | `bool`                                                             | `Successes`, `Failures`, `Mean`, `Median`, `Mode`, `Variance`, `Pdf(x)`, `Cdf(x)`, `Quantile(p)`     |
+| Cauchy        | `double`, into `numBins` bins (default 200)                        | `Location`, `Scale`, `Pdf(x)`, `Cdf(x)`, `Quantile(p)`; `NumBins`                                    |
 
 Numeric readouts report `NaN` when there are too few observations, instead of throwing; the `TryGet` variants report whether a value exists and return it through an out-parameter. `Histogram` and `EmpiricalCdf` offer `InexactMerge`, an explicit opt-in approximate merge; `Merge` throws `ArgumentException` for incompatible statistics.
 
