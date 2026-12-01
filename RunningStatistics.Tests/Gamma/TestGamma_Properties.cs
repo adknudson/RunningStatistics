@@ -76,6 +76,40 @@ public partial class TestGamma
     }
 
     [Fact]
+    public void Reset_ThenRefit_SolvesTheNewState()
+    {
+        // The shape cache keys on the state key, so a refit that brings the count back
+        // to the old solved key must still solve again instead of reading the discarded
+        // stream's shape. The two streams below have the same count and different shapes.
+        var gamma = new RunningStatistics.Gamma();
+        gamma.Fit(1.0);
+        gamma.Fit(2.0);
+        var first = gamma.Alpha;
+        Assert.True(double.IsFinite(first));
+
+        gamma.Reset();
+        gamma.Fit(1.0);
+        gamma.Fit(100.0);
+
+        var fresh = new RunningStatistics.Gamma();
+        fresh.Fit(1.0);
+        fresh.Fit(100.0);
+        Assert.Equal(fresh.Alpha, gamma.Alpha);
+        Assert.Equal(fresh.Theta, gamma.Theta);
+        Assert.True(Math.Abs(first - gamma.Alpha) > 1e-9, "the reset kept the old shape");
+
+        // A zero-count unchecked fit is a no-op even when the value is zero: the
+        // logarithm is never taken, so the cached shape stays valid.
+        var zeroCount = new RunningStatistics.Gamma();
+        zeroCount.Fit(2.0);
+        zeroCount.Fit(3.0);
+        var before = zeroCount.Alpha;
+        zeroCount.UncheckedFit(0.0, 0);
+        Assert.Equal(2, zeroCount.Nobs);
+        Assert.Equal(before, zeroCount.Alpha);
+    }
+
+    [Fact]
     public void Clone_PreservesState()
     {
         var source = new RunningStatistics.Gamma();

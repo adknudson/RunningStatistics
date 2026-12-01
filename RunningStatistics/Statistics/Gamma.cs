@@ -123,6 +123,10 @@ public sealed class Gamma : RunningStatisticBase<double, Gamma>
     /// </remarks>
     public override void UncheckedFit(double value, long count)
     {
+        // A zero count is no observation, so no logarithm is taken. Without this guard
+        // a zero value would fold 0 * log(0), which is NaN, into the logarithm sum.
+        if (count == 0) return;
+
         checked { _nobs += count; }
         Touch();
         Accumulate(value * count);
@@ -288,6 +292,11 @@ public sealed class Gamma : RunningStatisticBase<double, Gamma>
         _logSum = 0;
         _logCorrection = 0;
         _stateKey = 0;
+        // The cache keys must agree after a reset, or a later fit that brings the state
+        // key back to the old solved key would read the shape of the discarded stream.
+        _solvedKey = 0;
+        _alpha = 0;
+        _theta = 0;
     }
 
     public override Gamma CloneEmpty() => new();
