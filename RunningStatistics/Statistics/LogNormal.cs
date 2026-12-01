@@ -116,10 +116,19 @@ public sealed class LogNormal : RunningStatisticBase<double, LogNormal>
     {
         Require.NotNull(values, nameof(values));
 
-        var ys = values.ToList();
-        if (ys.Count == 0) return;
-        ys.ForEach(Require.Finite);
-        UncheckedFit(ToLogs(ys));
+        var logs = values.ToList();
+        if (logs.Count == 0) return;
+
+        // Validate and map in one pass over the copy: the collection is already fully
+        // read, so a rejected value still leaves the state alone, and each logarithm is
+        // taken once.
+        for (var i = 0; i < logs.Count; i++)
+        {
+            Require.Finite(logs[i]);
+            logs[i] = Math.Log(logs[i]);
+        }
+
+        UncheckedFit(logs);
     }
 
     /// <inheritdoc/>
