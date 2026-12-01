@@ -104,8 +104,11 @@ public sealed class ExpandingHistogram : RunningStatisticBase<double, ExpandingH
     /// <exception cref="ArgumentException">Thrown when an edge value is NaN or infinite,
     /// when the edges are not strictly monotonically increasing, when they are not evenly
     /// spaced, or when <paramref name="maxBins"/> is below 2 (no grid to start on).</exception>
+    ///
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="edges"/> is null.</exception>
     public ExpandingHistogram(IEnumerable<double> edges, int maxBins = 100_000)
     {
+        Require.NotNull(edges, nameof(edges));
         _initialEdges = [..edges];
 
         if (_initialEdges.Count < 2)

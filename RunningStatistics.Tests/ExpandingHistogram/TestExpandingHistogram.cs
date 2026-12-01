@@ -17,6 +17,8 @@ public partial class TestExpandingHistogram()
             () => new RunningStatistics.ExpandingHistogram([1.0]));
         Assert.Throws<ArgumentOutOfRangeException>(
             () => new RunningStatistics.ExpandingHistogram([]));
+        Assert.Throws<ArgumentNullException>(
+            () => new RunningStatistics.ExpandingHistogram(null!));
 
         // NaN and infinite edges: every edge anchors a finite cell of a finite
         // grid, and the constructor rejects them by name.
