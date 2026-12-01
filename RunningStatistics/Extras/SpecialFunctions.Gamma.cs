@@ -1,4 +1,4 @@
-﻿// <copyright file="Gamma.cs" company="Math.NET">
+﻿// <copyright file="SpecialFunctions.Gamma.cs" company="Math.NET">
 // Math.NET Numerics, part of the Math.NET Project
 // http://numerics.mathdotnet.com
 // http://github.com/mathnet/mathnet-numerics
@@ -80,7 +80,7 @@ internal static partial class SpecialFunctions
             var s = GammaDk[0];
             for (var i = 1; i <= GammaN; i++)
             {
-                s += GammaDk[i]/(i - z);
+                s += GammaDk[i] / (i - z);
             }
 
             return Constants.LnPi
@@ -94,15 +94,21 @@ internal static partial class SpecialFunctions
             var s = GammaDk[0];
             for (var i = 1; i <= GammaN; i++)
             {
-                s += GammaDk[i]/(z + i - 1.0);
+                s += GammaDk[i] / (z + i - 1.0);
             }
 
             return Math.Log(s)
                    + Constants.LogTwoSqrtEOverPi
-                   + (z - 0.5)*Math.Log((z - 0.5 + GammaR)/Math.E);
+                   + (z - 0.5) * Math.Log((z - 0.5 + GammaR) / Math.E);
         }
     }
-        
+
+    /// <summary>
+    /// Computes the Gamma function at the point, the Lanczos form of <see cref="GammaLn"/>
+    /// exponentiated.
+    /// </summary>
+    /// <param name="z">Where to evaluate.</param>
+    /// <returns>The Gamma value at the point.</returns>
     public static double Gamma(double z)
     {
         if (z < 0.5)
@@ -110,23 +116,23 @@ internal static partial class SpecialFunctions
             var s = GammaDk[0];
             for (var i = 1; i <= GammaN; i++)
             {
-                s += GammaDk[i]/(i - z);
+                s += GammaDk[i] / (i - z);
             }
 
-            return Math.PI/(Math.Sin(Math.PI*z)
-                            *s
-                            *Constants.TwoSqrtEOverPi
-                            *Math.Pow((0.5 - z + GammaR)/Math.E, 0.5 - z));
+            return Math.PI / (Math.Sin(Math.PI * z)
+                              * s
+                              * Constants.TwoSqrtEOverPi
+                              * Math.Pow((0.5 - z + GammaR) / Math.E, 0.5 - z));
         }
         else
         {
             var s = GammaDk[0];
             for (var i = 1; i <= GammaN; i++)
             {
-                s += GammaDk[i]/(z + i - 1.0);
+                s += GammaDk[i] / (z + i - 1.0);
             }
 
-            return s*Constants.TwoSqrtEOverPi*Math.Pow((z - 0.5 + GammaR)/Math.E, z - 0.5);
+            return s * Constants.TwoSqrtEOverPi * Math.Pow((z - 0.5 + GammaR) / Math.E, z - 0.5);
         }
     }
 
@@ -150,14 +156,14 @@ internal static partial class SpecialFunctions
     /// </summary>
     private static readonly double[] TrigammaBk =
     [
-        1.0/6.0,
-        -1.0/30.0,
-        1.0/42.0,
-        -1.0/30.0,
-        5.0/66.0,
-        -691.0/2730.0,
-        1.0/6.0,
-        -7.0/6.0
+        1.0 / 6.0,
+        -1.0 / 30.0,
+        1.0 / 42.0,
+        -1.0 / 30.0,
+        5.0 / 66.0,
+        -691.0 / 2730.0,
+        1.0 / 6.0,
+        -7.0 / 6.0
     ];
 
     /// <summary>
@@ -166,14 +172,14 @@ internal static partial class SpecialFunctions
     /// </summary>
     private static readonly double[] DigammaCk =
     [
-        1.0/12.0,
-        -1.0/120.0,
-        1.0/252.0,
-        -1.0/240.0,
-        1.0/132.0,
-        -691.0/32760.0,
-        1.0/84.0,
-        -7.0/96.0
+        1.0 / 12.0,
+        -1.0 / 120.0,
+        1.0 / 252.0,
+        -1.0 / 240.0,
+        1.0 / 132.0,
+        -691.0 / 32760.0,
+        1.0 / 84.0,
+        -7.0 / 96.0
     ];
 
     /// <summary>
