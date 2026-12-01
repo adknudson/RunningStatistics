@@ -15,6 +15,8 @@ Supports .NET 10+. If you need support for an older framework, use version 3 of 
 | Statistic     | Fits                                                               | Reads out                                                                                            |
 |:--------------|:-------------------------------------------------------------------|:-----------------------------------------------------------------------------------------------------|
 | Mean          | `double`                                                           | `Value`                                                                                              |
+| ExponentiallyWeightedMean | `double`, with a smoothing factor `alpha` in (0, 1) (default 0.1) | `Value`, `Alpha`                                                                                     |
+| WeightedMovingAverage | `double`, over a window of the last `windowSize` observations (default 10) | `Value`, `WindowSize`, `Window`                                                                      |
 | GeometricMean | `double`                                                           | `Value`                                                                                              |
 | Sum           | `double`                                                           | `Value`, `Mean`                                                                                      |
 | Sum\<T\>      | any type implementing `IAdditionOperators` and `IAdditiveIdentity` | `Value`; `Mean` for any type implementing `INumberBase`                                              |
@@ -36,7 +38,7 @@ Supports .NET 10+. If you need support for an older framework, use version 3 of 
 | Cauchy        | `double`, into `numBins` bins (default 200)                        | `Location`, `Scale`, `Pdf(x)`, `Cdf(x)`, `Quantile(p)`; `NumBins`                                    |
 | Gamma         | `double`                                                           | `Mean`, `Alpha`, `Theta`, `Pdf(x)`, `Cdf(x)`, `Quantile(p)`                                         |
 
-Numeric readouts report `NaN` when there are too few observations, instead of throwing; the `TryGet` variants report whether a value exists and return it through an out-parameter. `Histogram`, `ExpandingHistogram`, `BoundingHistogram` and `EmpiricalCdf` offer `InexactMerge`, an explicit opt-in approximate merge; `Merge` throws `ArgumentException` for incompatible statistics.
+Numeric readouts report `NaN` when there are too few observations, instead of throwing; the `TryGet` variants report whether a value exists and return it through an out-parameter. `Histogram`, `ExpandingHistogram`, `BoundingHistogram`, `EmpiricalCdf`, `ExponentiallyWeightedMean` and `WeightedMovingAverage` offer `InexactMerge`, an explicit opt-in approximate merge; `Merge` throws `ArgumentException` for incompatible statistics.
 
 ### CountMap versatility
 
