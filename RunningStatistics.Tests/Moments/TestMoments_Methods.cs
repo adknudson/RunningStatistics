@@ -324,7 +324,7 @@ public partial class TestMoments
         const double mu = 0.0;
         const double sd = 0.5;
         const double s2 = sd * sd;
-        var dist = new LogNormal(mu, sd);
+        var dist = new MathNet.Numerics.Distributions.LogNormal(mu, sd);
 
         var moments = new RunningStatistics.Moments();
 
