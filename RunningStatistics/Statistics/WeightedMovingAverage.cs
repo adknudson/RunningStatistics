@@ -48,7 +48,8 @@ namespace RunningStatistics;
 /// observable is lost. Different windows: the merge throws and leaves this
 /// statistic alone, the house policy that an incompatible merge is an error; a
 /// caller who wants a merge across window sizes opts in with <see cref="InexactMerge"/>,
-/// whose replay carries the same exactness for this statistic's window.
+/// whose replay keeps this statistic's own window and is exact whenever the
+/// other's window is at least as wide.
 /// </para>
 /// </remarks>
 public sealed class WeightedMovingAverage : RunningStatisticBase<double, WeightedMovingAverage>
@@ -215,13 +216,15 @@ public sealed class WeightedMovingAverage : RunningStatisticBase<double, Weighte
     /// aligned pair pays nothing for the general replay.
     ///
     /// Different windows: the replay puts the other statistic's window after this
-    /// one's and keeps the last of this statistic's window size. For this
-    /// statistic's readout the result is still the ramp-weighted average of the
-    /// last observations of the two streams end to end — the merged window reaches
-    /// back at most this far into the other's tail, which the other kept whole,
-    /// and never past what this statistic kept of its own stream. Nobs adds
-    /// exactly. What differs from a shared-window merge is the window itself: the
-    /// merged statistic reads over this statistic's window size, not the other's.
+    /// one's and keeps the last of this statistic's window size. When the other's
+    /// window is at least as wide as this one's, the merged window is exactly the
+    /// tail a single statistic fitted with both streams would hold, so the readout
+    /// matches it. When the other's window is narrower, the other never kept the
+    /// older part of its stream the merged window would need, so the readout
+    /// approximates that tail: the merged window is this statistic's kept tail
+    /// followed by the other's kept tail. Nobs adds exactly either way. What also
+    /// differs from a shared-window merge is the window itself: the merged
+    /// statistic reads over this statistic's window size, not the other's.
     /// </remarks>
     public void InexactMerge(WeightedMovingAverage weightedMovingAverage)
     {

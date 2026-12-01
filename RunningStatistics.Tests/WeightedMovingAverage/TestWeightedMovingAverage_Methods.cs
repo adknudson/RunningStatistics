@@ -279,6 +279,35 @@ public partial class TestWeightedMovingAverage
     }
 
     [Fact]
+    public void Gate_WeightedMovingAverage_InexactMergeNarrowSourceKeepsDocumentedTail()
+    {
+        // A source window narrower than the receiver's cannot replay observations
+        // it never kept. The merged window is then the receiver's kept tail
+        // followed by the source's kept tail, and the count still adds exactly.
+        const int receiverWindow = 12;
+        const int sourceWindow = 4;
+        var receiverStream = PropertyHelpers.UniformUnit(20, 5426_1129L);
+        var sourceStream = PropertyHelpers.NormalSamples(40, -2.0, 1.0, 5526_1129L);
+
+        var receiver = new RunningStatistics.WeightedMovingAverage(receiverWindow);
+        foreach (var x in receiverStream) receiver.Fit(x);
+        var source = new RunningStatistics.WeightedMovingAverage(sourceWindow);
+        foreach (var x in sourceStream) source.Fit(x);
+
+        receiver.InexactMerge(source);
+
+        var expected = new List<double>();
+        expected.AddRange(receiverStream.GetRange(receiverStream.Count - (receiverWindow - sourceWindow), receiverWindow - sourceWindow));
+        expected.AddRange(sourceStream.GetRange(sourceStream.Count - sourceWindow, sourceWindow));
+
+        Assert.Equal(receiverStream.Count + sourceStream.Count, receiver.Nobs);
+        Assert.True(WindowEquals(receiver, expected), "the merged window is not the documented kept-tail join");
+        var reference = WmaReference(expected);
+        Assert.True(Math.Abs(receiver.Value - reference) <= 1e-12 * Math.Abs(reference),
+                    $"the readout is not the ramp average of the merged window: {PropertyHelpers.Describe("value vs merged window", reference, receiver.Value)}");
+    }
+
+    [Fact]
     public void Gate_WeightedMovingAverage_DegeneratePaths()
     {
         // Too-few-observation readouts report NaN; the window grows from
