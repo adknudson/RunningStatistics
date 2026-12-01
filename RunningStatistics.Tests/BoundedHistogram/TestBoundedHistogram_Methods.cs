@@ -716,5 +716,8 @@ public partial class TestBoundedHistogram
         freshStat.Fit(0.5, 0);
         Assert.True(0 == freshStat.Nobs, "a zero count fitted nothing");
         Assert.True(0 == freshStat.NumBins, "a zero count created no bin");
+        freshStat.UncheckedFit(0.5, 0);
+        Assert.True(0 == freshStat.Nobs, "a zero unchecked count fitted nothing");
+        Assert.True(0 == freshStat.NumBins, "a zero unchecked count created no bin");
     }
 }

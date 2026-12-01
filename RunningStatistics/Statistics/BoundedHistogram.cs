@@ -190,6 +190,10 @@ public sealed class BoundedHistogram : RunningStatisticBase<double, BoundedHisto
     /// </remarks>
     public override void UncheckedFit(double value, long count)
     {
+        // A zero count is no observation: without this guard the insert below would
+        // create a zero-count bin and could merge a pair for it.
+        if (count == 0) return;
+
         checked { _nobs += count; }
 
         _extrema.UncheckedFit(value, count);
