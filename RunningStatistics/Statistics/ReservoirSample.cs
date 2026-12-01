@@ -15,8 +15,8 @@ namespace RunningStatistics;
 /// While the stream is shorter than the reservoir the sample is the whole stream, in
 /// fit order. Past that, observation number n takes a slot drawn evenly from the
 /// reservoir's indices with probability k / n — Algorithm R of Jeffrey Vitter's 1985
-/// paper ("Random sampling with a reservoir", <see href="https://dl.acm.org/doi/10.1245/305657">
-/// https://dl.acm.org/doi/10.1245/305657</see>). A one-line induction proves the
+/// paper ("Random sampling with a reservoir", <see href="https://dl.acm.org/doi/10.1145/3147.3165">
+/// https://dl.acm.org/doi/10.1145/3147.3165</see>). A one-line induction proves the
 /// uniformity: observation i arrives with probability k / i and then survives every
 /// later replacement step, whose probabilities telescope to i / n.
 /// </para>
