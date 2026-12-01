@@ -28,6 +28,7 @@ Supports .NET 10+. If you need support for an older framework, use version 3 of 
 | Normal        | `double`                                                           | `Mean`, `Variance`, `StandardDeviation`, `Pdf(x)`, `Cdf(x)`, `Quantile(p)`                           |
 | LogNormal     | `double`                                                           | `Mu`, `Sigma`, `Pdf(x)`, `Cdf(x)`, `Quantile(p)`                                                    |
 | Beta          | `bool`                                                             | `Successes`, `Failures`, `Mean`, `Median`, `Mode`, `Variance`, `Pdf(x)`, `Cdf(x)`, `Quantile(p)`     |
+| ReservoirSample\<T\> | any type; constructor sets sample size `k` (optionally a `seed` or a `Random` to pin the draws) | `Sample`, `SampleCount`, `SampleSize`; `Nobs` counts every observation, not just the sample         |
 | HyperLogLog\<T\> | any type, hashed to 64 bits (default built-in hash pushed through a bit mixer; `hasher` optional) | `Estimate`, `StandardError`, `Precision`                                                             |
 | CountMinSketch\<T\> | any type, hashed to 64 bits; constructor sets `k` hash families and width `w` (default 50 × 1000), `hasher` optional | `Count(x)` (upper bound on occurrences), `NumHash`, `Width`, `Cells`                                 |
 | Cauchy        | `double`, into `numBins` bins (default 200)                        | `Location`, `Scale`, `Pdf(x)`, `Cdf(x)`, `Quantile(p)`; `NumBins`                                    |
