@@ -508,7 +508,7 @@ public partial class TestHistogram
     public void Merge_PartsEqualsAll()
     {
         const int n = 2000;
-        var rng = new Random();
+        var rng = new Random(20261107);
         double[] smallEdges = [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0];
 
         RunningStatistics.Histogram a = new(smallEdges), b = new(smallEdges), c = new(smallEdges);
@@ -637,7 +637,7 @@ public partial class TestHistogram
         RunningStatistics.Histogram a = new([0, 0.1, 0.5, 0.9], leftClosed: false, endsClosed: false);
         RunningStatistics.Histogram b = new([0, 0.1, 0.5, 0.9], leftClosed: false, endsClosed: false);
 
-        var rng = new Random();
+        var rng = new Random(20261108);
 
         for (var i = 0; i < 1000; i++)
         {

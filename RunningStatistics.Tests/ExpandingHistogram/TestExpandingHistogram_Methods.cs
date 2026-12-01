@@ -700,8 +700,11 @@ public partial class TestExpandingHistogram
         if (mergedEdges[mergedEdges.Count - 1] > homeEdges[homeEdges.Count - 1])
         {
             var top = Math.Max(homeEdges[homeEdges.Count - 1], highestMidpoint);
+            // A midpoint that sits exactly on a lattice edge starts the cell above it,
+            // so that cell's top edge sits one width past the midpoint. Equality is
+            // still the minimal covering cell; only growing past it fails.
             Assert.True(mergedEdges[mergedEdges.Count - 1] >= highestMidpoint &&
-                        mergedEdges[mergedEdges.Count - 1] - home.Width < highestMidpoint,
+                        mergedEdges[mergedEdges.Count - 1] - home.Width <= highestMidpoint,
                         "the expansion above the receiver is not the minimal covering cell");
         }
 

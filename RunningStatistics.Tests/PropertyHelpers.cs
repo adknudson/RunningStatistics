@@ -22,17 +22,24 @@ internal static class PropertyHelpers
 
     // ---- Deterministic data generation ----
 
-    private static long _state = 0x6C078963554F5A71L;
+    // xUnit runs test collections in parallel, so the stream state is thread-local.
+    // A shared state let one test's Seed call re-seed another test's draws, which
+    // made every "seeded" gate depend on scheduling.
+    [ThreadStatic]
+    private static long _state;
+
+    private const long DefaultSeed = 0x6C078963554F5A71L;
 
     /// Seeds the xorshift-style stream used by the dataset builders below.
     public static void Seed(long seed)
     {
-        _state = seed == 0 ? 0x6C078963554F5A71L : seed;
+        _state = seed == 0 ? DefaultSeed : seed;
     }
 
     /// The next value, drawn evenly from zero up to, but not including, one.
     public static double NextUnit()
     {
+        if (_state == 0) _state = DefaultSeed;
         _state = _state * 6364136223846793005L + 1440329614744452433L;
         var u = (ulong)_state >> 11;
         return u / 9007199254740992.0;

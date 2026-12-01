@@ -33,7 +33,8 @@ public partial class TestEmpiricalCdf
     public void Quantile_ReturnsNaNWhenFewerObservationsThanBins()
     {
         RunningStatistics.EmpiricalCdf cdf = new(20);
-        var rng = new Random();
+        // The stream is seeded so the NaN convention is checked on fixed data.
+        var rng = new Random(20261101);
 
         for (var i = 0; i < 10; i++)
         {
@@ -50,7 +51,8 @@ public partial class TestEmpiricalCdf
     public void Quantile_ExactlyNumBinsSucceeds()
     {
         RunningStatistics.EmpiricalCdf cdf = new(20);
-        var rng = new Random();
+        // The stream is seeded so the exact bin count is reached on fixed data.
+        var rng = new Random(20261102);
         
         for (var i = 0; i < 20; i++)
         {
@@ -378,12 +380,13 @@ public partial class TestEmpiricalCdf
     }
 
     // Fits 10M samples of the distribution and compares Cdf and Quantile against its known values.
+    // The generator is seeded, so the band is checked against one reproducible sample.
     [Fact]
     public void UnitUniformSample_CdfAndQuantileMatch()
     {
         const int n = 10_000_000;
 
-        var dist = new ContinuousUniform();
+        var dist = new ContinuousUniform(0.0, 1.0, new Random(20261103));
         RunningStatistics.EmpiricalCdf cdf = new();
 
         for (var i = 0; i < n; i++)
@@ -401,11 +404,12 @@ public partial class TestEmpiricalCdf
     }
 
     // Fits 10M samples of the distribution and compares Cdf and Quantile against its known values.
+    // The generator is seeded, so the band is checked against one reproducible sample.
     [Fact]
     public void StandardNormalSample_CdfAndQuantileMatch()
     {
         const int n = 10_000_000;
-        var dist = new MathNet.Numerics.Distributions.Normal(0, 1);
+        var dist = new MathNet.Numerics.Distributions.Normal(0, 1, new Random(20261104));
 
         RunningStatistics.EmpiricalCdf cdf = new();
 
@@ -430,11 +434,12 @@ public partial class TestEmpiricalCdf
     }
 
     // Fits 10M samples of the distribution and compares Cdf and Quantile against its known values.
+    // The generator is seeded, so the band is checked against one reproducible sample.
     [Fact]
     public void LogNormalSample_CdfAndQuantileMatch()
     {
         const int n = 10_000_000;
-        var dist = new MathNet.Numerics.Distributions.LogNormal(0.0, 0.1);
+        var dist = new MathNet.Numerics.Distributions.LogNormal(0.0, 0.1, new Random(20261105));
 
         RunningStatistics.EmpiricalCdf cdf = new();
 

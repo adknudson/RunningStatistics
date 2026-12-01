@@ -172,7 +172,7 @@ public partial class TestExtrema
     public void Merge_PartsEqualsAll()
     {
         const int n = 2000;
-        var rng = new Random();
+        var rng = new Random(20261106);
 
         RunningStatistics.Extrema a = new(); RunningStatistics.Extrema b = new(); RunningStatistics.Extrema c = new();
 

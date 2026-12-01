@@ -49,6 +49,9 @@ public partial class TestNormal
         Assert.Throws<ArgumentException>(() => x.Fit(double.PositiveInfinity));
     }
     
+    // The generator is seeded per row. At a spread of 10 the mean band of 1e-2 is
+    // 3.16 standard errors wide, so an unseeded stream would go red about once in
+    // six hundred runs. The seed makes the check reproducible.
     [Theory]
     [InlineData(0, 1)]
     [InlineData(0, 2)]
@@ -57,7 +60,7 @@ public partial class TestNormal
     public void Pdf_ReturnsCorrectValues(double mean, double std)
     {
         const int n = 10_000_000;
-        var dist = new MathNet.Numerics.Distributions.Normal(mean, std);
+        var dist = new MathNet.Numerics.Distributions.Normal(mean, std, new Random(20261111 + (int)std));
         
         var norm = new RunningStatistics.Normal();
         
@@ -84,7 +87,7 @@ public partial class TestNormal
     public void Cdf_ReturnsCorrectValues(double mean, double std)
     {
         const int n = 10_000_000;
-        var dist = new MathNet.Numerics.Distributions.Normal(mean, std);
+        var dist = new MathNet.Numerics.Distributions.Normal(mean, std, new Random(20261112 + (int)std));
         
         var norm = new RunningStatistics.Normal();
         
@@ -111,7 +114,7 @@ public partial class TestNormal
     public void Quantile_ReturnsCorrectValues(double mean, double std, double tol)
     {
         const int n = 10_000_000;
-        var dist = new MathNet.Numerics.Distributions.Normal(mean, std);
+        var dist = new MathNet.Numerics.Distributions.Normal(mean, std, new Random(20261113 + (int)std));
         
         var norm = new RunningStatistics.Normal();
         

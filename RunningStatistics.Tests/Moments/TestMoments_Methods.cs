@@ -208,7 +208,7 @@ public partial class TestMoments
     public void Merge_PartsEqualsAll()
     {
         const int n = 2000;
-        var rng = new Random();
+        var rng = new Random(20261109);
 
         RunningStatistics.Moments a = new(); 
         RunningStatistics.Moments b = new(); 
@@ -243,7 +243,7 @@ public partial class TestMoments
     {
         RunningStatistics.Moments a = new();
         RunningStatistics.Moments b = new();
-        var rng = new Random();
+        var rng = new Random(20261110);
         
         for (var i = 0; i < 100; i++)
         {
