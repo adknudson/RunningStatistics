@@ -136,6 +136,10 @@ public sealed class LogNormal : RunningStatisticBase<double, LogNormal>
     // * g * (1 - g).
     private void UncheckedFit(List<double> logs)
     {
+        // An empty batch is no observation. Without this guard the divisions below take
+        // 0 / 0 and turn a fresh statistic's parameters into NaN.
+        if (logs.Count == 0) return;
+
         checked { _nobs += logs.Count; }
 
         // One traversal carries both averages. Its running total is the plain fold, and the

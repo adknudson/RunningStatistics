@@ -494,6 +494,13 @@ public partial class TestLogNormal
         Assert.Equal(filled2.Nobs, empty.Nobs);
         Assert.Equal(filled2.Mu, empty.Mu);
         Assert.Equal(filled2.Sigma, empty.Sigma);
+
+        // An empty unchecked batch is a no-op: a fresh statistic keeps its NaN readouts.
+        var emptyBatch = new RunningStatistics.LogNormal();
+        emptyBatch.UncheckedFit(Array.Empty<double>());
+        Assert.Equal(0, emptyBatch.Nobs);
+        Assert.True(double.IsNaN(emptyBatch.Mu));
+        Assert.True(double.IsNaN(emptyBatch.Sigma));
     }
 
     [Fact]
