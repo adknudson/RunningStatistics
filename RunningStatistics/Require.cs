@@ -11,7 +11,7 @@ internal static class Require
     /// <exception cref="ArgumentException">When the value is NaN or infinity.</exception>
     public static void Finite(double value)
     {
-        if (double.IsNaN(value) || double.IsInfinity(value))
+        if (!double.IsFinite(value))
         {
             throw new ArgumentException("Value must be a finite number", nameof(value));
         }
@@ -44,6 +44,19 @@ internal static class Require
         }
     }
     
+    /// <summary>
+    /// Requires that the value is a finite positive number (must be greater than zero and finite).
+    /// </summary>
+    /// <param name="value">The value to check.</param>
+    /// <exception cref="ArgumentOutOfRangeException">When the value is NaN, infinite, or not positive.</exception>
+    public static void Positive(double value)
+    {
+        if (double.IsNaN(value) || double.IsInfinity(value) || value <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(value), value, "Value must be a finite positive number");
+        }
+    }
+
     /// <summary>
     /// Requires that the value is non-negative (must be greater than or equal to zero).
     /// </summary>

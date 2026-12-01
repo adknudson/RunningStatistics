@@ -17,12 +17,12 @@ namespace RunningStatistics;
 /// on that log-scale state, so a merge reads the parameters of the joined stream, not a blend of
 /// two readouts.
 ///
-/// This statistic fits observations of a positive-valued stream. It does not reject values at or
-/// below zero; the logarithm decides what the readouts report, the same policy <c>GeometricMean</c>
-/// documents. <c>Math.log(0.0)</c> is negative infinity, so a zero in the stream reads the log
-/// mean as negative infinity and the spread as NaN; <c>Math.log</c> of a negative value is NaN, so
-/// the readouts become NaN. Only NaN and infinite observations are rejected by <c>Fit</c>, the
-/// same validation every other numeric statistic applies.
+/// This statistic fits observations of a positive-valued stream, so every checked route rejects
+/// an observation it cannot represent: a value at or below zero, NaN, and an infinite value.
+/// Zero and negative values are outside the support, and the readouts of a log-normal are defined
+/// on the positive values only; the same is true of the fitted parameter the stream implies,
+/// whose natural logarithm is finite. The same rule holds on every checked overload, the way
+/// <c>Normal</c> validates its single value before the update runs.
 ///
 /// The logarithms keep extreme magnitudes inside the state: a value near <c>1e-100</c> or
 /// <c>1e100</c> has a logarithm near <c>-230</c> or <c>230</c>, so streams whose product could
@@ -50,12 +50,13 @@ public sealed class LogNormal : RunningStatisticBase<double, LogNormal>
 
 
     /// <inheritdoc/>
-    /// <exception cref="ArgumentException">
-    /// Thrown when <paramref name="value"/> is NaN or infinity.
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// Thrown when <paramref name="value"/> is not a finite positive number.
     /// </exception>
     public override void Fit(double value)
     {
-        Require.Finite(value);
+        Require.Positive(value);
+
         UncheckedFit(value, 1);
     }
 
@@ -66,15 +67,13 @@ public sealed class LogNormal : RunningStatisticBase<double, LogNormal>
     }
 
     /// <inheritdoc/>
-    /// <exception cref="ArgumentException">
-    /// Thrown when <paramref name="value"/> is NaN or infinity.
-    /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">
-    /// Thrown when <paramref name="count"/> is negative.
+    /// Thrown when <paramref name="value"/> is not a finite positive number, or when
+    /// <paramref name="count"/> is negative.
     /// </exception>
     public override void Fit(double value, long count)
     {
-        Require.Finite(value);
+        Require.Positive(value);
         Require.NonNegative(count);
         if (count == 0) return;
         UncheckedFit(value, count);
@@ -84,8 +83,9 @@ public sealed class LogNormal : RunningStatisticBase<double, LogNormal>
     public override void UncheckedFit(double value, long count)
     {
         // The log is taken once, then the Welford update of Normal runs on the log value.
-        // A zero reaches the update as negative infinity and a negative value as NaN, the
-        // way a zero or negative observation reaches the readouts through their logarithms.
+        // The unchecked route trusts the caller to hand it positive finite values: a zero reaches
+        // the update as negative infinity and a negative value as NaN, the same readouts the
+        // checked route's validation would have refused.
         checked { _nobs += count; }
 
         var mu = _varianceMean;
@@ -109,8 +109,8 @@ public sealed class LogNormal : RunningStatisticBase<double, LogNormal>
     /// <exception cref="ArgumentNullException">
     /// Thrown when <paramref name="values"/> is null.
     /// </exception>
-    /// <exception cref="ArgumentException">
-    /// Thrown when one of the observations in the collection is NaN or infinity.
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// Thrown when one of the observations in the collection is not a finite positive number.
     /// </exception>
     public override void Fit(IEnumerable<double> values)
     {
@@ -124,7 +124,7 @@ public sealed class LogNormal : RunningStatisticBase<double, LogNormal>
         // taken once.
         for (var i = 0; i < logs.Count; i++)
         {
-            Require.Finite(logs[i]);
+            Require.Positive(logs[i]);
             logs[i] = Math.Log(logs[i]);
         }
 

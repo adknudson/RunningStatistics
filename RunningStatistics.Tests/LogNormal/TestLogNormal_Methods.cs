@@ -10,10 +10,10 @@ public partial class TestLogNormal
     public void Fit_GuardsAgainstNaN()
     {
         var logNormal = new RunningStatistics.LogNormal();
-        Assert.Throws<ArgumentException>(() => logNormal.Fit(double.NaN));
-        Assert.Throws<ArgumentException>(() => logNormal.Fit(double.NaN, 2));
-        Assert.Throws<ArgumentException>(() => logNormal.Fit([1.0, double.NaN, 2.0]));
-        Assert.Throws<ArgumentException>(() =>
+        Assert.Throws<ArgumentOutOfRangeException>(() => logNormal.Fit(double.NaN));
+        Assert.Throws<ArgumentOutOfRangeException>(() => logNormal.Fit(double.NaN, 2));
+        Assert.Throws<ArgumentOutOfRangeException>(() => logNormal.Fit([1.0, double.NaN, 2.0]));
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
         {
             var keyValuePairs = new List<KeyValuePair<double, long>>
             {
@@ -26,22 +26,68 @@ public partial class TestLogNormal
         });
     }
 
+    [Fact]
+    public void Fit_GuardsAgainstNonPositiveValues()
+    {
+        var logNormal = new RunningStatistics.LogNormal();
+        Assert.Throws<ArgumentOutOfRangeException>(() => logNormal.Fit(0.0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => logNormal.Fit(-1.5));
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => logNormal.Fit(0.0, 2));
+        Assert.Throws<ArgumentOutOfRangeException>(() => logNormal.Fit(-1.5, 2));
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => logNormal.Fit([1.0, 0.0, 2.0]));
+        Assert.Throws<ArgumentOutOfRangeException>(() => logNormal.Fit([1.0, -1.5, 2.0]));
+
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+        {
+            var keyValuePairs = new List<KeyValuePair<double, long>>
+            {
+                new(1.0, 1),
+                new(0.0, 2),
+                new(2.0, 3)
+            };
+
+            logNormal.Fit(keyValuePairs);
+        });
+
+        // A rejected observation leaves the state exactly as it was.
+        var before = new RunningStatistics.LogNormal();
+        before.Fit(Math.Exp(1.0));
+        before.Fit(Math.Exp(2.0));
+        var beforeMu = before.Mu;
+        var beforeSigma = before.Sigma;
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => before.Fit(0.0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => before.Fit(0.0, 2));
+        Assert.Throws<ArgumentOutOfRangeException>(() => before.Fit([1.0, 0.0]));
+        Assert.Throws<ArgumentOutOfRangeException>(() => before.Fit(new List<KeyValuePair<double, long>>
+        {
+            new(1.0, 1),
+            new(0.0, 2)
+        }));
+
+        Assert.Equal(2, before.Nobs);
+        Assert.Equal(beforeMu, before.Mu);
+        Assert.Equal(beforeSigma, before.Sigma);
+    }
+
     // Scalar and pairs negative-count guards live in AbstractRunningStatsTest.
 
     [Fact]
     public void Fit_GuardsAgainstInfiniteValues()
     {
         var logNormal = new RunningStatistics.LogNormal();
-        Assert.Throws<ArgumentException>(() => logNormal.Fit(double.PositiveInfinity));
-        Assert.Throws<ArgumentException>(() => logNormal.Fit(double.NegativeInfinity));
+        Assert.Throws<ArgumentOutOfRangeException>(() => logNormal.Fit(double.PositiveInfinity));
+        Assert.Throws<ArgumentOutOfRangeException>(() => logNormal.Fit(double.NegativeInfinity));
 
-        Assert.Throws<ArgumentException>(() => logNormal.Fit(double.PositiveInfinity, 2));
-        Assert.Throws<ArgumentException>(() => logNormal.Fit(double.NegativeInfinity, 2));
+        Assert.Throws<ArgumentOutOfRangeException>(() => logNormal.Fit(double.PositiveInfinity, 2));
+        Assert.Throws<ArgumentOutOfRangeException>(() => logNormal.Fit(double.NegativeInfinity, 2));
 
-        Assert.Throws<ArgumentException>(() => logNormal.Fit([1.0, double.PositiveInfinity, 2.0]));
-        Assert.Throws<ArgumentException>(() => logNormal.Fit([1.0, double.NegativeInfinity, 2.0]));
+        Assert.Throws<ArgumentOutOfRangeException>(() => logNormal.Fit([1.0, double.PositiveInfinity, 2.0]));
+        Assert.Throws<ArgumentOutOfRangeException>(() => logNormal.Fit([1.0, double.NegativeInfinity, 2.0]));
 
-        Assert.Throws<ArgumentException>(() =>
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
         {
             var keyValuePairs = new List<KeyValuePair<double, long>>
             {
@@ -53,12 +99,24 @@ public partial class TestLogNormal
             logNormal.Fit(keyValuePairs);
         });
 
-        Assert.Throws<ArgumentException>(() =>
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
         {
             var keyValuePairs = new List<KeyValuePair<double, long>>
             {
                 new(1.0, 1),
                 new(double.NegativeInfinity, 2),
+                new(2.0, 3)
+            };
+
+            logNormal.Fit(keyValuePairs);
+        });
+
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+        {
+            var keyValuePairs = new List<KeyValuePair<double, long>>
+            {
+                new(1.0, 1),
+                new(0.0, 2),
                 new(2.0, 3)
             };
 
@@ -447,29 +505,28 @@ public partial class TestLogNormal
             Assert.Equal(0.0, weighted.Sigma);
         }
 
-        // A zero observation is not rejected: Math.log(0.0) is negative infinity, and the
-        // log-scale state reads the parameters the logarithms decide. A lone zero carries
-        // Mu to negative infinity; with the positives around it, later blends poison
-        // the infinities to NaN - NaN propagates to the readouts, Fit never throws.
+        // A zero observation is rejected: the support starts above zero, and a zero would
+        // poison the state with a negative-infinity logarithm. The unchecked route keeps
+        // the caller responsible for the values, so it accepts the zero and reads the same
+        // negative-infinity log to the readouts as the checked route would have refused.
         var withZero = new RunningStatistics.LogNormal();
-        withZero.Fit(0.0);
-        Assert.True(double.IsNegativeInfinity(withZero.Mu));
+        Assert.Throws<ArgumentOutOfRangeException>(() => withZero.Fit(0.0));
+        Assert.Equal(0, withZero.Nobs);
 
-        var withZeroMixed = new RunningStatistics.LogNormal();
-        withZeroMixed.Fit(5.0);
-        withZeroMixed.Fit(0.0);
-        withZeroMixed.Fit(7.0);
-        Assert.True(double.IsNaN(withZeroMixed.Mu), "the negative-infinity log leaves NaN readouts, not a throw in Fit");
-        Assert.True(double.IsNaN(withZeroMixed.Sigma));
+        var withZeroUnchecked = new RunningStatistics.LogNormal();
+        withZeroUnchecked.UncheckedFit(0.0);
+        Assert.True(double.IsNegativeInfinity(withZeroUnchecked.Mu));
 
-        // A negative observation is not rejected either: Math.log of a negative value is NaN,
-        // so the readouts become NaN. Fit applies the same validation as the other numeric
-        // statistics - only NaN and infinity are rejected.
+        // A negative observation is rejected by the checked route for the same reason: its
+        // logarithm is NaN. The unchecked route keeps the readouts NaN, not a throw.
         var withNegative = new RunningStatistics.LogNormal();
-        withNegative.Fit(5.0);
-        withNegative.Fit(-2.0);
-        Assert.True(double.IsNaN(withNegative.Mu), "a negative observation reads the parameters as NaN, it does not throw in Fit");
-        Assert.True(double.IsNaN(withNegative.Sigma));
+        Assert.Throws<ArgumentOutOfRangeException>(() => withNegative.Fit(-2.0));
+        Assert.Equal(0, withNegative.Nobs);
+
+        var withNegativeUnchecked = new RunningStatistics.LogNormal();
+        withNegativeUnchecked.UncheckedFit(-2.0);
+        Assert.True(double.IsNaN(withNegativeUnchecked.Mu));
+        Assert.True(double.IsNaN(withNegativeUnchecked.Sigma));
 
         // A clone reads state equivalent to the original: the base Clone folds the source
         // into a fresh statistic through the exact merge, so both readouts are identical
