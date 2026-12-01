@@ -9,29 +9,19 @@ namespace RunningStatistics;
 /// Gamma(alpha, theta) distribution for that stream.
 /// </summary>
 /// <remarks>
-/// The state is the count of observations, their running sum, and a compensated running
-/// sum of their logarithms. The likelihood equations for a gamma fit reduce to one
-/// equation in the shape: the ratio
-/// <c>log(mean) - mean(log)</c> of the two readouts equals the Jensen gap
-/// <c>log(alpha) - psi(alpha)</c>, where <c>psi</c> is the digamma function
-/// <see cref="SpecialFunctions.Digamma"/> of the shape. That ratio never touches the
-/// observations again once the state holds the sums, so a fit costs one logarithm per
-/// observation and one root-find per solved shape, done once and cached until the state
-/// changes. The scale follows from the mean: <c>theta = mean / alpha</c>. Because the
-/// ratio is invariant under multiplying every observation by a constant, the shape is
-/// too: scaling a stream scales the scale and leaves the shape alone.
+/// The statistic fits a positive-valued stream and reports the maximum-likelihood
+/// shape and scale for it. Scaling every observation by a constant scales the scale
+/// and leaves the shape unchanged, because the shape depends only on the spread of
+/// the stream relative to its mean.
 ///
-/// The statistic fits a positive-valued stream. It does not reject values at or below
-/// zero, mirroring <see cref="GeometricMean"/>: <c>Math.Log(0.0)</c> is negative
-/// infinity, so the ratio becomes positive infinity, and the readouts report the limit
-/// of the MLE it implies — shape <c>0</c>, scale <see cref="double.PositiveInfinity"/>.
-/// A negative observation carries the <c>NaN</c> of its logarithm into the ratio, and
-/// the readouts become NaN. A constant stream makes the ratio vanish: the MLE there
-/// degenerates to shape positive infinity and scale zero, a point mass at the mean.
-/// Only NaN and infinite observations are rejected by <c>Fit</c>, the same validation
-/// every other numeric statistic applies.
+/// Values at or below zero are not rejected, mirroring <see cref="GeometricMean"/>.
+/// A zero in the stream gives the limiting fit of shape <c>0</c> and scale
+/// <see cref="double.PositiveInfinity"/>. A negative observation makes the readouts
+/// NaN. A constant stream degenerates to a point mass at its mean: shape positive
+/// infinity and scale zero. Only NaN and infinite observations are rejected by
+/// <c>Fit</c>, the same validation every other numeric statistic applies.
 ///
-/// <c>Nobs</c> below two leaves the shape unsolved: a single observation is a location,
+/// <c>Nobs</c> below two leaves the fit undefined: a single observation is a location,
 /// not a spread, and <c>Alpha</c> and <c>Theta</c> read NaN there.
 /// </remarks>
 public sealed class Gamma : RunningStatisticBase<double, Gamma>
@@ -44,7 +34,7 @@ public sealed class Gamma : RunningStatisticBase<double, Gamma>
     public override long Nobs => _nobs;
 
     /// <summary>
-    /// Gets the arithmetic mean of the observations, the center of the state.
+    /// Gets the arithmetic mean of the observations.
     /// </summary>
     public double Mean => Nobs < 1 ? double.NaN : (_sum + _sumCorrection) / Nobs;
 
@@ -53,10 +43,8 @@ public sealed class Gamma : RunningStatisticBase<double, Gamma>
     /// <see cref="double.NaN"/> when fewer than two observations have been fitted.
     /// </summary>
     /// <remarks>
-    /// The shape solves <c>log(a) - psi(a) = log(mean) - mean(log)</c>. The solve is
-    /// cached: it reruns only when the count or either sum has changed since the last
-    /// read. A constant stream solves to positive infinity; a stream holding a zero
-    /// solves to zero, the limits of the ratio its sums carry.
+    /// The shape is the maximum-likelihood estimate for the stream. A constant stream
+    /// reads positive infinity. A stream holding a zero reads zero.
     /// </remarks>
     public double Alpha
     {
@@ -116,10 +104,8 @@ public sealed class Gamma : RunningStatisticBase<double, Gamma>
 
     /// <inheritdoc/>
     /// <remarks>
-    /// The weighted observation enters twice: <c>value * count</c> into the sum and
-    /// <c>log(value) * count</c> into the logarithm sum. That pair is exactly what
-    /// <c>count</c> single fits of the value accumulate, so the readouts cannot tell
-    /// the two routes apart.
+    /// Fitting a value with a count gives the same readouts as fitting the value that
+    /// many times, so a caller can weigh a batch without a loop.
     /// </remarks>
     public override void UncheckedFit(double value, long count)
     {
@@ -155,8 +141,7 @@ public sealed class Gamma : RunningStatisticBase<double, Gamma>
     }
 
     /// <summary>
-    /// Adds one term to the logarithm sum with its compensation, the same fold
-    /// <see cref="GeometricMean"/> keeps beside its logarithm total.
+    /// Adds one term to the logarithm sum with its compensation.
     /// </summary>
     private void AccumulateLogarithm(double term)
     {
@@ -173,13 +158,9 @@ public sealed class Gamma : RunningStatisticBase<double, Gamma>
 
     /// <inheritdoc/>
     /// <remarks>
-    /// The fold runs in one pass over the collection, with no list and no buffer, so a
-    /// one-shot generator works and a collection larger than memory works. Both sums
-    /// keep their correction beside their total, so a batch whose logarithms cancel
-    /// keeps the small ones a plain fold would drop. Each observation is checked
-    /// before its terms are folded, and the state is committed only after the whole
-    /// batch has passed validation, so a rejected observation stops the read and
-    /// leaves the statistic exactly as it was.
+    /// The observations are read in one pass, so a one-shot generator works and a
+    /// collection larger than memory works. The whole batch is checked before any of
+    /// it is added, so a rejected observation leaves the statistic exactly as it was.
     /// </remarks>
     /// <exception cref="ArgumentNullException">
     /// Thrown when <paramref name="values"/> is null.
@@ -302,10 +283,7 @@ public sealed class Gamma : RunningStatisticBase<double, Gamma>
     public override Gamma CloneEmpty() => new();
 
     /// <remarks>
-    /// Merging is exact at the state level: counts add, the two sums add, and each
-    /// correction travels with its total. That is the same pair of rules a split
-    /// stream obeys, so a merge reads the fit of the whole stream, not a weighted
-    /// blend of two readouts.
+    /// Merging two statistics gives the same fit as fitting the combined stream.
     /// </remarks>
     public override void Merge(Gamma other)
     {
@@ -332,14 +310,6 @@ public sealed class Gamma : RunningStatisticBase<double, Gamma>
     /// Reads the cached shape and scale, solving them first if the state has changed
     /// since the last solve.
     /// </summary>
-    /// <remarks>
-    /// The solve target is the Jensen-gap ratio of the two sums. Its two
-    /// degenerate values carry the documented conventions: a ratio at or below zero,
-    /// which is what a constant stream leaves once rounding has erased the gap,
-    /// solves to an infinite shape and a zero scale; a ratio of positive infinity,
-    /// which is what a zero in the stream leaves through the negative infinity of
-    /// its logarithm, solves to a zero shape and an infinite scale.
-    /// </remarks>
     private void EnsureSolved()
     {
         if (_solvedKey == _stateKey) return;
@@ -359,11 +329,10 @@ public sealed class Gamma : RunningStatisticBase<double, Gamma>
     /// <param name="s">The Jensen-gap ratio of the state.</param>
     /// <returns>The shape whose Jensen gap is the ratio.</returns>
     /// <remarks>
-    /// The gap <c>log(a) - psi(a)</c> maps positive shapes decreasingly onto the
-    /// positive ratios, so the root is bracketed by doubling from one and taken to
-    /// double precision by <c>RootFinding</c>. A ratio at or below zero is a
-    /// constant stream, solved to an infinite shape; a ratio of positive infinity is
-    /// a stream holding a zero, solved to a zero shape.
+    /// The gap <c>log(a) - psi(a)</c> decreases as the shape grows, so the root is
+    /// bracketed by doubling from one and then taken by a numerical root find. A
+    /// ratio at or below zero is a constant stream and gives an infinite shape; a
+    /// ratio of positive infinity is a stream holding a zero and gives a zero shape.
     /// </remarks>
     private static double ShapeFromGap(double s)
     {
@@ -418,12 +387,11 @@ public sealed class Gamma : RunningStatisticBase<double, Gamma>
     /// </summary>
     /// <param name="x">Where to evaluate.</param>
     /// <remarks>
-    /// The density is <c>x^(alpha - 1) e^(-x/theta) / (theta^alpha Gamma(alpha))</c>,
-    /// assembled in the logarithm so neither power leaves the double range by way of
-    /// its factors. Below the support the density is zero. A degenerate fit, the
-    /// point-mass conventions of the constant stream or the zero in a stream, reads
-    /// a spike at its mass: positive infinity there, zero elsewhere. A fit with a
-    /// negative observation reads NaN everywhere.
+    /// The density is <c>x^(alpha - 1) e^(-x/theta) / (theta^alpha Gamma(alpha))</c>.
+    /// Below the support the density is zero. A degenerate fit, the point-mass
+    /// conventions of the constant stream or the zero in a stream, reads a spike at
+    /// its mass: positive infinity there, zero elsewhere. A fit with a negative
+    /// observation reads NaN everywhere.
     /// </remarks>
     public double Pdf(double x)
     {
@@ -480,10 +448,10 @@ public sealed class Gamma : RunningStatisticBase<double, Gamma>
     /// </summary>
     /// <param name="p">The probability to invert.</param>
     /// <remarks>
-    /// The inverse of the cumulative probability is a monotone function of the point,
-    /// so the quantile is that root: the bracket doubles up from the scale and the
-    /// Brent method takes the root. The endpoints of the probability read the
-    /// endpoints of the support. A degenerate fit reads its mass.
+    /// The cumulative probability grows with the point, so the quantile is the point
+    /// where that probability equals <paramref name="p"/>, found by a numerical root
+    /// find. The endpoints of the probability read the endpoints of the support. A
+    /// degenerate fit reads its mass.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">
     /// Thrown when <paramref name="p"/> is not in the interval [0, 1].
