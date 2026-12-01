@@ -5,11 +5,8 @@ using System.Linq;
 namespace RunningStatistics;
 
 /// <summary>
-/// The <c>Moments</c> class calculates and maintains running statistics for the first four central
-/// moments: mean, variance, skewness, and kurtosis. The variance is the unbiased sample variance.
-/// Internally it keeps the central sums of deviations about the running mean, with Chan's
-/// pairwise update. That update stays accurate on badly offset streams where raw power sums
-/// would lose all significant digits.
+/// Tracks the first four central moments of a stream: mean, variance, skewness and kurtosis.
+/// The variance is the unbiased sample variance.
 /// </summary>
 public sealed class Moments : RunningStatisticBase<double, Moments>
 {
@@ -20,13 +17,13 @@ public sealed class Moments : RunningStatisticBase<double, Moments>
     public override long Nobs => _nobs;
 
     /// <summary>
-    /// The first central moment is the measure of central location.
+    /// The first central moment: the mean, or central location.
     /// </summary>
     public double Mean => Nobs < 1 ? double.NaN : _mean;
 
     /// <summary>
-    /// The second central moment is the measure of the spread of the distribution. This returns the
-    /// unbiased sample variance.
+    /// The second central moment: the spread of the distribution. The value is the unbiased
+    /// sample variance.
     /// </summary>
     public double Variance => Nobs < 2 ? double.NaN : _c2 / (Nobs - 1);
 
@@ -36,9 +33,9 @@ public sealed class Moments : RunningStatisticBase<double, Moments>
     public double StandardDeviation => Nobs < 2 ? double.NaN : Math.Sqrt(Variance);
 
     /// <summary>
-    /// The third central moment is the measure of the lopsidedness of the distribution.
-    /// This is the standardized sample skewness: it needs at least three observations, and
-    /// returns NaN below that limit, because two points cannot say which way they lean.
+    /// The third central moment: a measure of the lopsidedness of the distribution. This is the
+    /// standardized sample skewness. It needs at least three observations and reads NaN below
+    /// that limit.
     /// </summary>
     public double Skewness
     {
@@ -54,9 +51,9 @@ public sealed class Moments : RunningStatisticBase<double, Moments>
     }
 
     /// <summary>
-    /// The fourth central moment is a measure of the heaviness of the tail of the distribution.
-    /// This is the non-excess (historical) kurtosis. It needs at least four observations, and
-    /// returns NaN below that limit: with three or fewer points there is no tail to weigh.
+    /// The fourth central moment: a measure of the heaviness of the distribution's tail. This is
+    /// the non-excess (historical) kurtosis. It needs at least four observations and reads NaN
+    /// below that limit.
     /// </summary>
     public double Kurtosis
     {
@@ -150,9 +147,8 @@ public sealed class Moments : RunningStatisticBase<double, Moments>
     /// <inheritdoc/>
     /// <remarks>
     /// This route copies the collection into a list, so it reads every observation before it
-    /// checks any of them: a one-shot generator is consumed in full, and a collection larger
-    /// than memory needs that memory. Validation still comes before the state update, so a
-    /// rejected observation throws and leaves the statistic exactly as it was.
+    /// checks any of them. Validation still comes before the state update, so a rejected
+    /// observation leaves the statistic exactly as it was.
     /// </remarks>
     /// <exception cref="ArgumentNullException">
     /// Thrown when <paramref name="values"/> is null.

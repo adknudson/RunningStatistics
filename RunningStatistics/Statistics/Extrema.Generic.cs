@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace RunningStatistics;
 
 /// <summary>
-/// Represents a running statistic that tracks the minimum and maximum values observed for a generic type.
+/// Tracks the minimum and maximum values observed for a generic type.
 /// </summary>
 /// <typeparam name="TObs">The type of the observations.
 /// The statistic orders observations with an <see cref="IComparer{TObs}"/>: the one
@@ -18,7 +18,7 @@ public sealed class Extrema<TObs> : RunningStatisticBase<TObs, Extrema<TObs>>
 
 
     /// <summary>
-    /// Initialize a new Extrema statistic.
+    /// Creates an Extrema statistic with the default comparer.
     /// </summary>
     public Extrema()
     {
@@ -26,9 +26,9 @@ public sealed class Extrema<TObs> : RunningStatisticBase<TObs, Extrema<TObs>>
     }
 
     /// <summary>
-    /// Initialize a new Extrema statistic with the specified comparer.
+    /// Creates an Extrema statistic with the given comparer.
     /// </summary>
-    /// <param name="comparer"></param>
+    /// <param name="comparer">The comparer used to order the observations.</param>
     public Extrema(IComparer<TObs> comparer)
     {
         Require.NotNull(comparer, nameof(comparer));
@@ -42,9 +42,8 @@ public sealed class Extrema<TObs> : RunningStatisticBase<TObs, Extrema<TObs>>
     /// Gets the minimum value observed.
     /// </summary>
     /// <remarks>
-    /// A generic observation type has no NaN to hand back, so an empty statistic reports its
-    /// missing extreme by throwing, the counterpart of the NaN readouts on numeric statistics.
-    /// Use <see cref="TryGetMin"/> when a non-throwing read is needed.
+    /// An empty statistic has no minimum, so the property throws. Use
+    /// <see cref="TryGetMin"/> for a read that does not throw.
     /// </remarks>
     /// <exception cref="InvalidOperationException">Thrown when no observations have been fitted.</exception>
     public TObs Min => _nobs > 0
@@ -55,9 +54,8 @@ public sealed class Extrema<TObs> : RunningStatisticBase<TObs, Extrema<TObs>>
     /// Gets the maximum value observed.
     /// </summary>
     /// <remarks>
-    /// A generic observation type has no NaN to hand back, so an empty statistic reports its
-    /// missing extreme by throwing, the counterpart of the NaN readouts on numeric statistics.
-    /// Use <see cref="TryGetMax"/> when a non-throwing read is needed.
+    /// An empty statistic has no maximum, so the property throws. Use
+    /// <see cref="TryGetMax"/> for a read that does not throw.
     /// </remarks>
     /// <exception cref="InvalidOperationException">Thrown when no observations have been fitted.</exception>
     public TObs Max => _nobs > 0

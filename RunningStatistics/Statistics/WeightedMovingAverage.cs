@@ -4,53 +4,19 @@ using System.Collections.Generic;
 namespace RunningStatistics;
 
 /// <summary>
-/// <para>
-/// A weighted moving average over a fixed window. The newest observation in the
-/// window carries weight <c>n</c>, the next weight <c>n − 1</c>, down to weight
-/// <c>1</c> for the oldest, and the readout is the sum of <c>i·x_i</c> over the
-/// window divided by <c>n(n + 1)/2</c>. This is the classical triangular ramp
-/// weighting that market toolkits call WMA. OnlineStats.jl has no WMA type in its
-/// current sources (checked through v1.7.2 in November 2026); its <c>MovingWindow</c>
-/// and <c>CircBuff</c> keep the same O(n) state, and the ramp above is the readout
-/// the issue names.
-/// </para>
-/// <para>
-/// While the window is not yet full the average runs over what the stream has:
-/// weights <c>1..k</c> for the <c>k</c> observations fitted so far, divided by
-/// <c>k(k + 1)/2</c>. Before the first observation the readout is <c>NaN</c>,
-/// never a throw, so a partially filled window reads a partially weighted
-/// average instead of failing.
-/// </para>
+/// A weighted moving average over a fixed window. The newest observation in the window carries
+/// the largest weight, and the weights fall by one down to the oldest. The readout is the
+/// weighted sum divided by the total weight.
 /// </summary>
 /// <remarks>
-/// <para>
-/// The value is recomputed from the window on every read, with compensated
-/// summation. There is no running weighted sum to drift: after a million
-/// observations the readout still matches a from-scratch pass over the window.
-/// A read costs one pass over the window — O(window) per read, O(1) per single
-/// fit — because the window, not the stream, is the state.
-/// </para>
-/// <para>
-/// The guarantees that hold after every route — fit, weighted fit, batch, merge,
-/// reset or clone: the window holds exactly the last <c>min(Nobs, window)</c>
-/// observations, oldest first, in order; the value is the ramp-weighted average of
-/// the window with the partial rule above; and Nobs counts every observation ever
-/// fitted.
-/// </para>
-/// <para>
-/// <see cref="Merge"/> requires both statistics to share one window. It replays
-/// the other statistic's window through this one, and that replay is exact for
-/// everything this class can read out afterwards: the merged window holds exactly
-/// the last <c>min(nobs_this + nobs_other, window)</c> observations of the two
-/// streams end to end, because neither stream's kept tail is shorter than what the
-/// merged window needs. What the merge loses — observations older than either
-/// window — never influences this class's readout even without a merge, so nothing
-/// observable is lost. Different windows: the merge throws and leaves this
-/// statistic alone, the house policy that an incompatible merge is an error; a
-/// caller who wants a merge across window sizes opts in with <see cref="InexactMerge"/>,
-/// whose replay keeps this statistic's own window and is exact whenever the
-/// other's window is at least as wide.
-/// </para>
+/// While the window is not full, the average runs over the observations fitted so far. Before
+/// the first observation the readout is NaN.
+///
+/// The value is recomputed from the window on every read, so nothing drifts on long streams. A
+/// read costs one pass over the window.
+///
+/// <see cref="Merge"/> requires both statistics to share one window size. Otherwise it throws,
+/// and <see cref="InexactMerge"/> replays the other's window into this one.
 /// </remarks>
 public sealed class WeightedMovingAverage : RunningStatisticBase<double, WeightedMovingAverage>
 {
@@ -66,16 +32,12 @@ public sealed class WeightedMovingAverage : RunningStatisticBase<double, Weighte
     private int _filled;
 
     /// <summary>
-    /// Initializes a new instance of the <see cref="WeightedMovingAverage"/> class.
+    /// Creates a weighted moving average.
     /// </summary>
-    /// <param name="windowSize">The window: the number of most recent observations
-    /// the average runs over. Must be at least 1. The default 10 is a
-    /// convenience; the readout cost of <see cref="Value"/> grows with this
-    /// number.</param>
-    ///
+    /// <param name="windowSize">The window: the number of most recent observations the average
+    /// runs over. Must be at least 1.</param>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when
-    /// <paramref name="windowSize"/> is below 1. A window of zero would hold no
-    /// observation for the readout.</exception>
+    /// <paramref name="windowSize"/> is below 1.</exception>
     public WeightedMovingAverage(int windowSize = 10)
     {
         if (windowSize < 1)
@@ -95,9 +57,7 @@ public sealed class WeightedMovingAverage : RunningStatisticBase<double, Weighte
     public int WindowSize => _windowSize;
 
     /// <summary>
-    /// Gets the observations in the window, oldest first: the last
-    /// <c>min(Nobs, window)</c> observations fitted. The readout is fresh; the
-    /// ring is the state.
+    /// Gets the observations in the window, oldest first.
     /// </summary>
     public IEnumerable<double> Window => CopyWindow();
 
@@ -105,11 +65,8 @@ public sealed class WeightedMovingAverage : RunningStatisticBase<double, Weighte
     public override long Nobs => _nobs;
 
     /// <summary>
-    /// Gets the weighted average of the window, or <see cref="double.NaN"/> when
-    /// nothing has been fitted yet. The newest observation carries the largest
-    /// weight; a partially filled window averages over what it has. The value is
-    /// recomputed from the window on every read, with compensated summation, so
-    /// nothing drifts on long streams; the read costs one pass over the window.
+    /// Gets the weighted average of the window, or <see cref="double.NaN"/> when nothing has
+    /// been fitted yet. The newest observation carries the largest weight.
     /// </summary>
     public double Value => ComputeValue();
 
@@ -137,9 +94,8 @@ public sealed class WeightedMovingAverage : RunningStatisticBase<double, Weighte
     /// Thrown when <paramref name="count"/> is negative.
     /// </exception>
     /// <remarks>
-    /// Only the last <c>window</c> copies of the value can sit in the window, so
-    /// the weighted fit writes at most <c>window</c> copies and jumps the count:
-    /// O(window) for any count, the same window a plain loop would end with.
+    /// Only the last <c>window</c> copies of the value can sit in the window, so the weighted
+    /// fit writes at most <c>window</c> copies and jumps the count.
     /// </remarks>
     public override void Fit(double value, long count)
     {
@@ -171,20 +127,12 @@ public sealed class WeightedMovingAverage : RunningStatisticBase<double, Weighte
     /// <param name="weightedMovingAverage">The other statistic to merge in. It
     /// must track the same window size.</param>
     /// <remarks>
-    /// Same window: the merge replays the other statistic's window, oldest first,
-    /// through this statistic's ring. The merged window then holds exactly the
-    /// last <c>window</c> observations of this statistic's stream followed by the
-    /// other's: this statistic already kept its own last <c>window</c>, the other
-    /// keeps its, and a merged window of <c>window</c> slots can reach back into
-    /// neither stream past what that stream kept. So the readout afterwards equals
-    /// what a single statistic fitted with both streams would read. Nobs adds
-    /// exactly.
+    /// Same window: the merge replays the other statistic's window, oldest first, through
+    /// this statistic's ring. The result reads like a single statistic fitted with both
+    /// streams, and Nobs adds exactly.
     ///
-    /// Different window: the exact replay would change what this statistic's
-    /// window means mid-stream, so the merge throws and leaves this statistic
-    /// alone; an incompatible merge is an error, not a silent approximation. A
-    /// caller who wants to merge across window sizes opts in with
-    /// <see cref="InexactMerge"/>.
+    /// Different window: the merge throws and leaves this statistic unchanged. Use
+    /// <see cref="InexactMerge"/> for that case.
     /// </remarks>
     /// <exception cref="ArgumentException">Thrown when the other statistic tracks
     /// a different window size. This statistic keeps its state when the merge
@@ -212,19 +160,13 @@ public sealed class WeightedMovingAverage : RunningStatisticBase<double, Weighte
     /// <param name="weightedMovingAverage">The other statistic to merge in. It
     /// may track any window size.</param>
     /// <remarks>
-    /// Same window: this method merges exactly like <see cref="Merge"/>, so an
-    /// aligned pair pays nothing for the general replay.
+    /// Same window: this method merges exactly like <see cref="Merge"/>.
     ///
-    /// Different windows: the replay puts the other statistic's window after this
-    /// one's and keeps the last of this statistic's window size. When the other's
-    /// window is at least as wide as this one's, the merged window is exactly the
-    /// tail a single statistic fitted with both streams would hold, so the readout
-    /// matches it. When the other's window is narrower, the other never kept the
-    /// older part of its stream the merged window would need, so the readout
-    /// approximates that tail: the merged window is this statistic's kept tail
-    /// followed by the other's kept tail. Nobs adds exactly either way. What also
-    /// differs from a shared-window merge is the window itself: the merged
-    /// statistic reads over this statistic's window size, not the other's.
+    /// Different windows: the replay puts the other statistic's window after this one's and
+    /// keeps the newest observations up to this statistic's window size. The result is exact
+    /// when the other's window is at least as wide as this one's. Otherwise the other never
+    /// kept the older part of its stream, and the readout approximates that tail. Nobs adds
+    /// exactly either way.
     /// </remarks>
     public void InexactMerge(WeightedMovingAverage weightedMovingAverage)
     {
@@ -285,10 +227,7 @@ public sealed class WeightedMovingAverage : RunningStatisticBase<double, Weighte
     }
 
     /// <summary>
-    /// Recomputes the ramp-weighted average from the ring, oldest to newest with
-    /// weights 1..filled. Neumaier compensation keeps the pass honest when the
-    /// window's values cancel; the division by the weight-triangle then makes the
-    /// readout the average rather than the raw sum.
+    /// Recomputes the ramp-weighted average over the ring, oldest to newest.
     /// </summary>
     private double ComputeValue()
     {

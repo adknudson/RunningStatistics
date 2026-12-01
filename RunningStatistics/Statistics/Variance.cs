@@ -4,7 +4,7 @@
 namespace RunningStatistics;
 
 /// <summary>
-/// Represents a running variance statistic. Returns the unbiased sample variance.
+/// The running variance of the observations. The value is the unbiased sample variance.
 /// </summary>
 public sealed class Variance : RunningStatisticBase<double, Variance>
 {

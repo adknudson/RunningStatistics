@@ -5,28 +5,16 @@ using System.Linq;
 namespace RunningStatistics;
 
 /// <summary>
-/// Represents a running statistic for a log-normal distribution. I.e., it keeps track of the mean and
-/// variance of the observations' logarithms, the parameters of a fitted log-normal. The class returns
-/// the variance as the unbiased sample variance.
+/// Fits a log-normal distribution to a stream of positive observations. It keeps the mean and
+/// variance of the observations' logarithms, and reports the variance as the unbiased sample
+/// variance.
 /// </summary>
 /// <remarks>
-/// A value is log-normal when its natural logarithm is normally distributed, so the state is the
-/// count of observations plus the Welford mean and variance of <c>Math.log(x)</c>. The readouts
-/// <see cref="Mu"/> and <see cref="Sigma"/> carry those parameters in logarithm units, the way a
-/// fitted <c>LogNormal(μ, σ)</c> is written. A merge is exact: it runs the Welford parallel combine
-/// on that log-scale state, so a merge reads the parameters of the joined stream, not a blend of
-/// two readouts.
+/// The state holds the count and the Welford mean and variance of <c>Math.log(x)</c>. A merge
+/// combines that log-scale state, so it reads the parameters of the joined stream.
 ///
-/// This statistic fits observations of a positive-valued stream, so every checked route rejects
-/// an observation it cannot represent: a value at or below zero, NaN, and an infinite value.
-/// Zero and negative values are outside the support, and the readouts of a log-normal are defined
-/// on the positive values only; the same is true of the fitted parameter the stream implies,
-/// whose natural logarithm is finite. The same rule holds on every checked overload, the way
-/// <c>Normal</c> validates its single value before the update runs.
-///
-/// The logarithms keep extreme magnitudes inside the state: a value near <c>1e-100</c> or
-/// <c>1e100</c> has a logarithm near <c>-230</c> or <c>230</c>, so streams whose product could
-/// never be represented still fit and read back the parameters the values suggest.
+/// Every checked route rejects values at or below zero, NaN and infinity. A fit with a count
+/// of zero adds nothing.
 /// </remarks>
 public sealed class LogNormal : RunningStatisticBase<double, LogNormal>
 {
@@ -37,14 +25,13 @@ public sealed class LogNormal : RunningStatisticBase<double, LogNormal>
     public override long Nobs => _nobs;
 
     /// <summary>
-    /// Gets the log-scale mean of the fitted distribution: the mean of the observations'
-    /// logarithms. The fitted stream's own mean is <c>exp(Mu + Sigma^2 / 2)</c>, not this number.
+    /// Gets the mean of the observations' logarithms. NaN when nothing was fitted.
     /// </summary>
     public double Mu => Nobs < 1 ? double.NaN : _mean;
 
     /// <summary>
-    /// Gets the log-scale standard deviation of the fitted distribution: the square root of the
-    /// unbiased sample variance of the observations' logarithms.
+    /// Gets the standard deviation of the observations' logarithms, from the unbiased sample
+    /// variance. NaN below two observations.
     /// </summary>
     public double Sigma => Nobs < 2 ? double.NaN : Math.Sqrt(_variance * Utils.Bessel(Nobs));
 
@@ -100,11 +87,8 @@ public sealed class LogNormal : RunningStatisticBase<double, LogNormal>
     /// <inheritdoc/>
     /// <remarks>
     /// This route copies the collection into a list, so it reads every observation before it
-    /// checks any of them: a one-shot generator is consumed in full, and a collection larger
-    /// than memory needs that memory. The list also maps the observations to their logarithms
-    /// up front, which is what lets the batch fold below run on plain log values. Validation
-    /// still comes before the state update, so a rejected observation throws and leaves the
-    /// statistic exactly as it was.
+    /// checks any of them. Validation still comes before the state update, so a rejected
+    /// observation leaves the statistic exactly as it was.
     /// </remarks>
     /// <exception cref="ArgumentNullException">
     /// Thrown when <paramref name="values"/> is null.
@@ -248,12 +232,11 @@ public sealed class LogNormal : RunningStatisticBase<double, LogNormal>
     }
 
     /// <summary>
-    /// Computes the probability density function (PDF) for a given value.
+    /// Gets the probability density of the fitted distribution at a value.
     /// </summary>
     /// <remarks>
-    /// The density lives on the positive values only: the logarithm of a value at or below
-    /// zero is negative infinity or NaN, so <c>Pdf</c> reads NaN there rather than zero.
-    /// Below two observations the fitted spread is not a number, and the readout follows it.
+    /// The density lives on the positive values only, so a value at or below zero reads NaN.
+    /// Below two observations the spread is undefined and the readout follows it.
     /// </remarks>
     public double Pdf(double x)
     {
@@ -265,13 +248,10 @@ public sealed class LogNormal : RunningStatisticBase<double, LogNormal>
     }
 
     /// <summary>
-    /// Computes the cumulative distribution function (CDF) for a given value.
+    /// Gets the probability that an observation is at or below a value.
     /// </summary>
     /// <remarks>
-    /// A value of zero has logarithm negative infinity, so <c>Cdf(0)</c> reads zero, the
-    /// probability mass below the support's edge; a negative value reads NaN through its
-    /// logarithm. The mass above the support's far edge comes out of the same rule:
-    /// <c>Cdf(+infinity)</c> reads one.
+    /// Zero reads 0, a negative value reads NaN, and positive infinity reads 1.
     /// </remarks>
     public double Cdf(double x)
     {
@@ -279,12 +259,10 @@ public sealed class LogNormal : RunningStatisticBase<double, LogNormal>
     }
 
     /// <summary>
-    /// Computes the quantile function for a given probability.
+    /// Gets the value below which the given fraction of the distribution lies.
     /// </summary>
     /// <remarks>
-    /// The quantile inverts the CDF in the log scale and exponentiates once: the median of
-    /// a fitted log-normal is <c>exp(Mu)</c>, and the endpoints read the support's edges,
-    /// zero and positive infinity.
+    /// The median is <c>exp(Mu)</c>. The endpoints read zero and positive infinity.
     /// </remarks>
     /// <param name="p">The probability to compute the quantile for.</param>
     /// <returns>The quantile value.</returns>

@@ -4,7 +4,7 @@
 namespace RunningStatistics;
 
 /// <summary>
-/// Represents a running statistic that tracks the minimum and maximum values observed.
+/// Tracks the minimum and maximum values observed.
 /// </summary>
 public sealed class Extrema : RunningStatisticBase<double, Extrema>
 {
@@ -40,9 +40,7 @@ public sealed class Extrema : RunningStatisticBase<double, Extrema>
     /// Gets the distance between the largest and smallest observation.
     /// </summary>
     /// <remarks>
-    /// An empty statistic has no range. The Min and Max readouts already hand back NaN when
-    /// nothing was fitted, so the subtraction carries that undefined value through and the
-    /// range of an empty statistic reads as NaN.
+    /// An empty statistic reads NaN, because <see cref="Min"/> and <see cref="Max"/> do.
     /// </remarks>
     public double Range => Max - Min;
 

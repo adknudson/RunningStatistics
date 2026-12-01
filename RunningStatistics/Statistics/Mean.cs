@@ -60,10 +60,9 @@ public sealed class Mean : RunningStatisticBase<double, Mean>
 
     /// <inheritdoc/>
     /// <remarks>
-    /// The fold runs in one pass over the collection, with no list and no buffer, so a one-shot
-    /// generator works and a collection larger than memory works. Each observation is checked
-    /// before it is folded, and the statistic is not touched until the whole batch has passed,
-    /// so a rejected observation stops the read and leaves the statistic exactly as it was.
+    /// The observations are read in one pass, with no list and no buffer. Each observation is
+    /// checked before it is folded, so a rejected observation leaves the statistic exactly as
+    /// it was.
     /// </remarks>
     /// <exception cref="ArgumentNullException">
     /// Thrown when <paramref name="values"/> is null.

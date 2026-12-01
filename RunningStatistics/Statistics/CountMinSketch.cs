@@ -4,52 +4,19 @@ using System.Collections.Generic;
 namespace RunningStatistics;
 
 /// <summary>
-/// <para>
-/// Estimates how many times an observation occurred in the stream. The sketch keeps
-/// k families of w counters each, and that state never grows, however long the stream
-/// is. The readout <see cref="Count(TObs)"/> is an upper bound on the true number of
-/// occurrences: it never undercounts, and its excess over the truth stays small when
-/// the width is large enough for the stream.
-/// </para>
-/// <para>
-/// The layout is the count-min sketch of Cormode and Muthukrishnan.
-/// <see href="https://doi.org/10.1016/j.jalgor.2003.12.001">"An improved data stream
-/// summary: the count-min sketch and its applications"</see>. Each family hashes the
-/// observation to one of its w counters and raises it. The readout takes the minimum
-/// over the k families: a heavy item can be inflated by at most the collisions inside
-/// one family, and the minimum keeps the least inflated family. This mirrors the
-/// <c>CountMinSketch</c> in OnlineStats.jl, which fits every family per observation and
-/// reads the minimum back.
-/// </para>
-/// <para>
-/// The guarantee has two halves. The bound one way is unconditional: every observation
-/// raised all k of its own counters, so <see cref="Count(TObs)"/> never reads below
-/// the true count. The other half needs the hashing to behave like independent uniform
-/// maps: with width w and k families, a stream of n observations puts an excess above
-/// εn on <see cref="Count(TObs)"/> with probability at most 2^-k once w ≥ 2/ε. The
-/// default construction derives the k families from one strong 64-bit hash with fixed
-/// per-family constants; they are deterministic mixes, not separately seeded hash
-/// functions, so read the bound as the standard statement under the usual uniform-
-/// hashing assumption.
-/// </para>
+/// Estimates how many times an observation occurred in the stream. The sketch keeps a fixed
+/// number of counters, so its state never grows. The readout never undercounts, and its
+/// error stays small when the sketch is wide enough for the stream.
 /// </summary>
 /// <remarks>
-/// <para>
-/// The state is the counter array alone: k times w counts, 8 bytes apiece.
-/// A merge sums the counters cell for cell, so the merged sketch reads exactly what
-/// one sketch would read had it seen both streams one after another. That keeps
-/// <see cref="Count(TObs)"/> an upper bound on the combined stream's counts, with
-/// the same error rule. OnlineStats.jl merges the same way. Merging is commutative
-/// and associative because cell-wise addition is, and a merge requires equal k and
-/// equal w: counters only correspond between sketches of the same shape.
-/// </para>
-/// <para>
-/// The default hash of a <see cref="TObs"/> is its built-in hash pushed through a
-/// strong 64-bit bit mixer, the same convention as <see cref="HyperLogLog"/>. The
-/// built-in hash of a string is seeded at random per process, so string streams read
-/// differently across runs; hand the constructor your own hash when you need
-/// reproducible readouts. Numeric observations hash deterministically.
-/// </para>
+/// A count-min sketch (Cormode and Muthukrishnan). Each observation hashes to one counter in
+/// each of k families, and the readout is the smallest of those k counters.
+///
+/// A merge adds the counters cell for cell, so the result reads as if one sketch had seen
+/// both streams in turn. Both sketches must have the same shape.
+///
+/// The built-in hash of a string is seeded per process, so string readouts can differ across
+/// runs. Pass your own hash when you need reproducible readouts.
 /// </remarks>
 public sealed class CountMinSketch<TObs> : RunningStatisticBase<TObs, CountMinSketch<TObs>>
     where TObs : notnull
@@ -61,54 +28,42 @@ public sealed class CountMinSketch<TObs> : RunningStatisticBase<TObs, CountMinSk
     private readonly Func<TObs, ulong> _hasher;
 
     /// <summary>
-    /// The hash families are always worth having at least one of: below that the
-    /// readout has no minimum to take.
+    /// The smallest number of hash families allowed.
     /// </summary>
     private const int MinNumHash = 1;
 
     /// <summary>
-    /// Family count ceiling: past this the fit path spends its whole time in
-    /// hashing, and the accuracy of the minimum is already settled by the width.
+    /// The largest number of hash families allowed.
     /// </summary>
     private const int MaxNumHash = 1024;
 
     /// <summary>
-    /// Width floor: a handful of counters per family inflates every readout by
-    /// near the whole stream, so such a sketch says nothing.
+    /// The smallest width allowed for one family.
     /// </summary>
     private const int MinWidth = 4;
 
     /// <summary>
-    /// Width ceiling for one family: a quarter of a million counters.
+    /// The largest width allowed for one family.
     /// </summary>
     private const int MaxWidth = 1 << 20;
 
     /// <summary>
-    /// The total counter budget: 2^22 counts, 32 MB of state. The error rule is a
-    /// property of one family's width and of the family count taken on their own,
-    /// so the product is what bounds memory, and more than this budget buys
-    /// accuracy no readout here would use.
+    /// The total counter budget for one sketch.
     /// </summary>
     private const int MaxCells = 1 << 22;
 
     /// <summary>
-    /// The family count of the default constructor, OnlineStats.jl's nhash default.
-    /// With the width below, 2^-50 is far past any δ worth asking for; the family
-    /// count mostly buys robustness against unlucky hash collisions.
+    /// The family count of the default constructor.
     /// </summary>
     private const int DefaultNumHash = 50;
 
     /// <summary>
-    /// The counters per family of the default constructor, OnlineStats.jl's hashlength
-    /// default: an error of 0.4% of the stream at the 2/ε width rule, for 400 KB of
-    /// state at 50 families.
+    /// The counters per family of the default constructor.
     /// </summary>
     private const int DefaultWidth = 1000;
 
     /// <summary>
-    /// The 64-bit golden ratio: the step between one family's hash and the next.
-    /// Adding consecutive multiples of it walks the 64-bit space in evenly
-    /// spread positions, the splitmix64 stream's step.
+    /// The step between one family's hash and the next.
     /// </summary>
     private const ulong GoldenRatio = 0x9E3779B97F4A7C15UL;
 
@@ -228,29 +183,22 @@ public sealed class CountMinSketch<TObs> : RunningStatisticBase<TObs, CountMinSk
     public override long Nobs => _nobs;
 
     /// <summary>
-    /// The number of hash families: each family has its own counters, and the
-    /// readout takes the minimum over them.
+    /// The number of hash families.
     /// </summary>
     public int NumHash => _numHash;
 
     /// <summary>
-    /// The counters per family. The error rule reads the width directly: an excess
-    /// above ε of the stream has probability at most 2^-k once the width reaches
-    /// 2/ε.
+    /// Gets the counters per family. A wider sketch gives smaller error.
     /// </summary>
     public int Width => _width;
 
     /// <summary>
-    /// The upper bound on how many times this estimator has seen <paramref name="item"/>.
-    /// The readout takes the smallest of the item's k cells.
+    /// Gets the upper bound on how many times this estimator has seen an item. The readout
+    /// is the smallest of the item's k counters.
     /// </summary>
     /// <remarks>
-    /// The readout never sits below the true count: the item raised all k of its own
-    /// cells while fitting. Above the truth it can carry at most the collisions other
-    /// items took in the item's cells; with hashing behaving like independent uniform
-    /// maps, one family's expected collision load is one width-part of the stream, and
-    /// the minimum over k families puts an excess above ε of the stream there with
-    /// probability at most 2^-k once the width reaches 2/ε.
+    /// The readout never sits below the true count, because the item raised all k of its
+    /// own counters. Its excess over the truth comes from collisions with other items.
     /// </remarks>
     public long Count(TObs item)
     {
@@ -266,7 +214,7 @@ public sealed class CountMinSketch<TObs> : RunningStatisticBase<TObs, CountMinSk
     }
 
     /// <summary>
-    /// How many counters the state holds: the family count times the width.
+    /// Gets the number of counters the state holds: the family count times the width.
     /// </summary>
     public int Cells => _counters.Length;
 
@@ -288,9 +236,7 @@ public sealed class CountMinSketch<TObs> : RunningStatisticBase<TObs, CountMinSk
     }
 
     /// <summary>
-    /// One observation lands in one cell per family, and each of those cells moves by
-    /// the count. A weighted fit therefore lands exactly where that many single fits
-    /// do, counter for counter.
+    /// Fits an observation with a count. The result matches that many single fits.
     /// </summary>
     public override void UncheckedFit(TObs value, long count)
     {
@@ -309,10 +255,8 @@ public sealed class CountMinSketch<TObs> : RunningStatisticBase<TObs, CountMinSk
     public override CountMinSketch<TObs> CloneEmpty() => new(_numHash, _width, _hasher);
 
     /// <summary>
-    /// Adds the other estimator's counters in cell for cell. The result reads exactly
-    /// what one estimator would read had it seen both streams one after another, so
-    /// <see cref="Count(TObs)"/> stays an upper bound on the combined stream's counts.
-    /// This is the merge rule OnlineStats.jl uses.
+    /// Adds the other estimator's counters in cell for cell. The result reads as if one
+    /// estimator had seen both streams in turn.
     /// </summary>
     public override void Merge(CountMinSketch<TObs> other)
     {
@@ -342,7 +286,7 @@ public sealed class CountMinSketch<TObs> : RunningStatisticBase<TObs, CountMinSk
     public override string ToString() => base.ToString() + $" | k={_numHash} w={_width}";
 
     /// <summary>
-    /// Hashes one observation and raises its cell in every family by <paramref name="count"/>.
+    /// Hashes one observation and raises its counter in every family by the count.
     /// </summary>
     private void Observe(TObs value, long count)
     {
@@ -354,11 +298,8 @@ public sealed class CountMinSketch<TObs> : RunningStatisticBase<TObs, CountMinSk
     }
 
     /// <summary>
-    /// The default 64-bit hash, the same convention as <see cref="HyperLogLog"/>: the
-    /// built-in hash of the value pushed through the last three steps of splitmix64.
-    /// Without the mixer, types whose built-in hash is close to identity, all the
-    /// integer types among them, feed the sketch values whose low bits change and
-    /// whose high bits do not.
+    /// The default hash: the built-in hash of the value pushed through a strong bit mixer,
+    /// the same convention as <see cref="HyperLogLog"/>.
     /// </summary>
     private static ulong DefaultHash(TObs value)
     {
@@ -369,14 +310,8 @@ public sealed class CountMinSketch<TObs> : RunningStatisticBase<TObs, CountMinSk
     }
 
     /// <summary>
-    /// One family's cell for an observation's 64-bit hash: the family index steps the
-    /// hash by consecutive multiples of the 64-bit golden ratio, and the result goes
-    /// through the same splitmix64 finalizer the default hash ends with. The families
-    /// are therefore deterministic mixes of one hash, not separately seeded functions;
-    /// the unconditional half of the accuracy bound needs nothing more, and the
-    /// probability half is the standard statement under uniform hashing. The tests
-    /// project reaches this member through its access grant and recomputes the cells
-    /// two-pass, so the reference and the sketch share one definition.
+    /// Gets one family's counter index for a hash: the family index steps the hash, and the
+    /// result is reduced to the family's width.
     /// </summary>
     internal static int Cell(ulong hash, int family, int width)
     {

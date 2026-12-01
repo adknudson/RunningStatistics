@@ -4,25 +4,15 @@ using System.Collections.Generic;
 namespace RunningStatistics;
 
 /// <summary>
-/// A running statistic for the two-parameter gamma distribution: it fits the positive
-/// observations of a stream and reports the maximum-likelihood shape and scale of a
-/// Gamma(alpha, theta) distribution for that stream.
+/// Fits a gamma distribution to a stream of positive observations and reports its
+/// maximum-likelihood shape and scale.
 /// </summary>
 /// <remarks>
-/// The statistic fits a positive-valued stream and reports the maximum-likelihood
-/// shape and scale for it. Scaling every observation by a constant scales the scale
-/// and leaves the shape unchanged, because the shape depends only on the spread of
-/// the stream relative to its mean.
+/// Values at or below zero are not rejected. A zero in the stream gives a shape of 0 and an
+/// infinite scale. A negative observation makes the readouts NaN. A constant stream gives
+/// positive infinite shape and zero scale. Only NaN and infinite observations are rejected.
 ///
-/// Values at or below zero are not rejected, mirroring <see cref="GeometricMean"/>.
-/// A zero in the stream gives the limiting fit of shape <c>0</c> and scale
-/// <see cref="double.PositiveInfinity"/>. A negative observation makes the readouts
-/// NaN. A constant stream degenerates to a point mass at its mean: shape positive
-/// infinity and scale zero. Only NaN and infinite observations are rejected by
-/// <c>Fit</c>, the same validation every other numeric statistic applies.
-///
-/// <c>Nobs</c> below two leaves the fit undefined: a single observation is a location,
-/// not a spread, and <c>Alpha</c> and <c>Theta</c> read NaN there.
+/// Fewer than two observations leave the fit undefined, and the shape and scale read NaN.
 /// </remarks>
 public sealed class Gamma : RunningStatisticBase<double, Gamma>
 {
@@ -43,8 +33,7 @@ public sealed class Gamma : RunningStatisticBase<double, Gamma>
     /// <see cref="double.NaN"/> when fewer than two observations have been fitted.
     /// </summary>
     /// <remarks>
-    /// The shape is the maximum-likelihood estimate for the stream. A constant stream
-    /// reads positive infinity. A stream holding a zero reads zero.
+    /// A constant stream reads positive infinity. A stream holding a zero reads zero.
     /// </remarks>
     public double Alpha
     {
@@ -104,8 +93,8 @@ public sealed class Gamma : RunningStatisticBase<double, Gamma>
 
     /// <inheritdoc/>
     /// <remarks>
-    /// Fitting a value with a count gives the same readouts as fitting the value that
-    /// many times, so a caller can weigh a batch without a loop.
+    /// Fitting a value with a count gives the same readouts as fitting the value that many
+    /// times.
     /// </remarks>
     public override void UncheckedFit(double value, long count)
     {
@@ -158,9 +147,8 @@ public sealed class Gamma : RunningStatisticBase<double, Gamma>
 
     /// <inheritdoc/>
     /// <remarks>
-    /// The observations are read in one pass, so a one-shot generator works and a
-    /// collection larger than memory works. The whole batch is checked before any of
-    /// it is added, so a rejected observation leaves the statistic exactly as it was.
+    /// The observations are read in one pass. The whole batch is checked before any of it is
+    /// added, so a rejected observation leaves the statistic exactly as it was.
     /// </remarks>
     /// <exception cref="ArgumentNullException">
     /// Thrown when <paramref name="values"/> is null.
@@ -297,9 +285,7 @@ public sealed class Gamma : RunningStatisticBase<double, Gamma>
     }
 
     /// <summary>
-    /// Marks the state changed: the cached shape and scale no longer describe it, and
-    /// the next read solves them again. Every state mutation calls this, so the
-    /// getters stay cheap between the mutations instead of re-solving per read.
+    /// Marks the state as changed, so the next read solves the shape and scale again.
     /// </summary>
     private void Touch()
     {
@@ -307,8 +293,8 @@ public sealed class Gamma : RunningStatisticBase<double, Gamma>
     }
 
     /// <summary>
-    /// Reads the cached shape and scale, solving them first if the state has changed
-    /// since the last solve.
+    /// Reads the cached shape and scale, solving them first if the state changed since the
+    /// last solve.
     /// </summary>
     private void EnsureSolved()
     {
@@ -324,15 +310,13 @@ public sealed class Gamma : RunningStatisticBase<double, Gamma>
     }
 
     /// <summary>
-    /// Solves the likelihood equation <c>log(a) - psi(a) = s</c> for the shape.
+    /// Solves <c>log(a) - psi(a) = s</c> for the shape.
     /// </summary>
-    /// <param name="s">The Jensen-gap ratio of the state.</param>
+    /// <param name="s">The Jensen gap ratio of the state.</param>
     /// <returns>The shape whose Jensen gap is the ratio.</returns>
     /// <remarks>
-    /// The gap <c>log(a) - psi(a)</c> decreases as the shape grows, so the root is
-    /// bracketed by doubling from one and then taken by a numerical root find. A
-    /// ratio at or below zero is a constant stream and gives an infinite shape; a
-    /// ratio of positive infinity is a stream holding a zero and gives a zero shape.
+    /// A ratio at or below zero is a constant stream and gives an infinite shape. A ratio of
+    /// positive infinity is a stream holding a zero and gives a zero shape.
     /// </remarks>
     private static double ShapeFromGap(double s)
     {
@@ -373,25 +357,19 @@ public sealed class Gamma : RunningStatisticBase<double, Gamma>
     }
 
     /// <summary>
-    /// The Jensen gap <c>log(a) - psi(a)</c> of a gamma shape: the difference between
-    /// the logarithm of the arithmetic mean and the mean of the logarithms that a
-    /// Gamma(a, 1) stream shows in the limit.
+    /// Gets the Jensen gap <c>log(a) - psi(a)</c> of a gamma shape.
     /// </summary>
     /// <param name="a">The shape.</param>
     /// <returns>The gap of the shape.</returns>
     private static double JensenGap(double a) => Math.Log(a) - SpecialFunctions.Digamma(a);
 
     /// <summary>
-    /// Computes the probability density function of the fitted distribution: the
-    /// density of a Gamma(alpha, theta) draw at the point.
+    /// Gets the probability density of the fitted distribution at a point.
     /// </summary>
     /// <param name="x">Where to evaluate.</param>
     /// <remarks>
-    /// The density is <c>x^(alpha - 1) e^(-x/theta) / (theta^alpha Gamma(alpha))</c>.
-    /// Below the support the density is zero. A degenerate fit, the point-mass
-    /// conventions of the constant stream or the zero in a stream, reads a spike at
-    /// its mass: positive infinity there, zero elsewhere. A fit with a negative
-    /// observation reads NaN everywhere.
+    /// Below the support the density is zero. A degenerate fit reads a spike at its mass. A
+    /// fit with a negative observation reads NaN everywhere.
     /// </remarks>
     public double Pdf(double x)
     {
@@ -418,15 +396,13 @@ public sealed class Gamma : RunningStatisticBase<double, Gamma>
     }
 
     /// <summary>
-    /// Computes the cumulative distribution function of the fitted distribution: the
-    /// probability that a Gamma(alpha, theta) draw falls at or below the point.
+    /// Gets the probability that an observation of the fitted distribution is at or below a
+    /// point.
     /// </summary>
     /// <param name="x">Where to evaluate.</param>
     /// <remarks>
-    /// The probability is the regularized lower incomplete gamma of the shape at the
-    /// scaled point, <c>P(alpha, x / theta)</c>. Below the support the probability is
-    /// zero. A degenerate fit reads the step function of its point mass: the constant
-    /// stream steps at its mean, the stream holding a zero steps above zero.
+    /// Below the support the probability is zero. A degenerate fit reads the step function of
+    /// its point mass.
     /// </remarks>
     public double Cdf(double x)
     {
@@ -443,15 +419,12 @@ public sealed class Gamma : RunningStatisticBase<double, Gamma>
     }
 
     /// <summary>
-    /// Computes the quantile function of the fitted distribution: the point whose
-    /// cumulative probability is the given one.
+    /// Gets the value below which the given fraction of the fitted distribution lies.
     /// </summary>
     /// <param name="p">The probability to invert.</param>
     /// <remarks>
-    /// The cumulative probability grows with the point, so the quantile is the point
-    /// where that probability equals <paramref name="p"/>, found by a numerical root
-    /// find. The endpoints of the probability read the endpoints of the support. A
-    /// degenerate fit reads its mass.
+    /// The endpoints of the probability read the endpoints of the support. A degenerate fit
+    /// reads its mass.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">
     /// Thrown when <paramref name="p"/> is not in the interval [0, 1].

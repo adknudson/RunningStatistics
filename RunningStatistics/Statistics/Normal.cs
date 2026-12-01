@@ -5,8 +5,8 @@ using System.Linq;
 namespace RunningStatistics;
 
 /// <summary>
-/// Represents a running statistic for a normal distribution. I.e., it keeps track of the mean and
-/// variance of a set of values. The class returns the variance as the unbiased sample variance.
+/// Fits a normal distribution to a stream. It keeps the mean and the unbiased sample variance
+/// of the observations.
 /// </summary>
 public sealed class Normal : RunningStatisticBase<double, Normal>
 {
@@ -79,9 +79,8 @@ public sealed class Normal : RunningStatisticBase<double, Normal>
     /// <inheritdoc/>
     /// <remarks>
     /// This route copies the collection into a list, so it reads every observation before it
-    /// checks any of them: a one-shot generator is consumed in full, and a collection larger
-    /// than memory needs that memory. Validation still comes before the state update, so a
-    /// rejected observation throws and leaves the statistic exactly as it was.
+    /// checks any of them. Validation still comes before the state update, so a rejected
+    /// observation leaves the statistic exactly as it was.
     /// </remarks>
     /// <exception cref="ArgumentNullException">
     /// Thrown when <paramref name="values"/> is null.

@@ -7,21 +7,12 @@ namespace RunningStatistics;
 /// The running geometric mean of the observations fitted so far.
 /// </summary>
 /// <remarks>
-/// The state is the count of observations plus the running sum of their logarithms. The
-/// readout exponentiates the average of the logarithms, <c>exp(logSum / Nobs)</c>, which is
-/// the geometric mean. Because the product of the observations is never formed, a stream
-/// whose product would overflow or underflow — hundreds of values near <c>1e300</c> or
-/// <c>1e-300</c> — still reads back the mean the values suggest. A merge is exact: it adds
-/// the two counts and the two logarithm sums together. The logarithm sum is kept with the
-/// same compensated fold <see cref="Sum"/> uses, so a stream whose logarithms cancel keeps
-/// the small terms a plain fold would drop.
+/// The state keeps the observation count and the sum of their logarithms. The readout
+/// exponentiates the average logarithm, so a stream whose product would overflow or
+/// underflow still reads a sensible mean. A merge adds the counts and the logarithm sums.
 ///
-/// This statistic fits observations of a positive-valued stream. It does not reject values
-/// at or below zero; the readout reports what the logarithms decide instead.
-/// <c>Math.Log(0.0)</c> is negative infinity, so a zero in the stream reads the geometric
-/// mean as zero — its true value — and <c>Math.Log</c> of a negative value is NaN, so the
-/// readout becomes NaN. Only NaN and infinite observations are rejected by <c>Fit</c>, the
-/// same validation every other numeric statistic applies.
+/// Values at or below zero are not rejected. A zero in the stream reads the mean as zero,
+/// and a negative value reads it as NaN. Only NaN and infinite observations are rejected.
 /// </remarks>
 public sealed class GeometricMean : RunningStatisticBase<double, GeometricMean>
 {
@@ -35,11 +26,7 @@ public sealed class GeometricMean : RunningStatisticBase<double, GeometricMean>
     /// Gets the current geometric mean, or <see cref="double.NaN"/> if <c>Nobs == 0</c>.
     /// </summary>
     /// <remarks>
-    /// The average of the logarithms never exceeds the largest logarithm, so as long as the
-    /// observations are finite, the exponentiation stays in <c>double</c> range apart from a
-    /// rounding margin at the very top of it, where the readout can report
-    /// <see cref="double.PositiveInfinity"/>. A zero in the stream reads the mean as zero, a
-    /// negative value reads it as NaN.
+    /// A zero in the stream reads zero, and a negative value reads NaN.
     /// </remarks>
     public double Value => Nobs < 1 ? double.NaN : Math.Exp((_logSum + _logCorrection) / Nobs);
 
@@ -109,13 +96,9 @@ public sealed class GeometricMean : RunningStatisticBase<double, GeometricMean>
 
     /// <inheritdoc/>
     /// <remarks>
-    /// The fold runs in one pass over the collection, with no list and no buffer, so a one-shot
-    /// generator works and a collection larger than memory works. The fold carries a correction
-    /// beside its total of logarithms one observation at a time, so a batch of canceling
-    /// logarithms keeps the ones a plain fold would drop once the running total's spacing
-    /// exceeds them. Each observation is checked before its logarithm is folded, and the state
-    /// is committed only after the whole batch has passed validation, so a rejected observation
-    /// stops the read and leaves the statistic exactly as it was.
+    /// The observations are read in one pass, with no list and no buffer. Each observation is
+    /// checked before it is folded, so a rejected observation leaves the statistic exactly as
+    /// it was.
     /// </remarks>
     /// <exception cref="ArgumentNullException">
     /// Thrown when <paramref name="values"/> is null.
@@ -199,9 +182,8 @@ public sealed class GeometricMean : RunningStatisticBase<double, GeometricMean>
     public override GeometricMean CloneEmpty() => new();
 
     /// <remarks>
-    /// Merging is exact at the state level: counts add, logarithm sums add. That is the same
-    /// pair of rules a split stream obeys, so a merge reads the geometric mean of the whole
-    /// stream, not a weighted blend of two readouts.
+    /// Counts and logarithm sums add, so a merge reads the geometric mean of the whole stream,
+    /// not a blend of two readouts.
     /// </remarks>
     public override void Merge(GeometricMean other)
     {

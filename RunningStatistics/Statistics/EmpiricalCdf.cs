@@ -3,8 +3,12 @@
 namespace RunningStatistics;
 
 /// <summary>
-/// Represents an empirical cumulative distribution function (CDF) with a specified number of bins.
+/// Estimates a cumulative distribution from the observations, using a fixed number of bins.
 /// </summary>
+/// <remarks>
+/// The bins are filled by fixed-size windows of observations. Until the first window is full
+/// the readouts are undefined and report <see cref="double.NaN"/>.
+/// </remarks>
 public sealed class EmpiricalCdf : RunningStatisticBase<double, EmpiricalCdf>
 {
     private readonly double[] _buffer;
@@ -18,7 +22,7 @@ public sealed class EmpiricalCdf : RunningStatisticBase<double, EmpiricalCdf>
     private int _windowPos;
     
     /// <summary>
-    /// Initializes a new instance of the <see cref="EmpiricalCdf"/> class with the specified number of bins.
+    /// Creates an empirical CDF with the given number of bins.
     /// </summary>
     /// <param name="numBins">The number of bins to use. Must be >= 2.</param>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="numBins"/> is less than 2.</exception>
@@ -38,8 +42,8 @@ public sealed class EmpiricalCdf : RunningStatisticBase<double, EmpiricalCdf>
 
 
     /// <summary>
-    /// A reference to the values excluding the min and max. The <see cref="Extrema"/> object
-    /// handles the min and max.
+    /// Gets the values excluding the minimum and maximum, which the carried
+    /// <see cref="Extrema"/> handles.
     /// </summary>
     private Span<double> Values => _values.AsSpan(1, NumBins);
 
@@ -51,9 +55,8 @@ public sealed class EmpiricalCdf : RunningStatisticBase<double, EmpiricalCdf>
     public int NumBins { get; }
     
     /// <summary>
-    /// Gets the median of the empirical CDF. Returns <see cref="double.NaN"/> while the number
-    /// of observations is below the bin count, the same undefined-readout value the other
-    /// numeric readouts use.
+    /// Gets the median of the empirical CDF. NaN while the observation count is below the
+    /// bin count.
     /// </summary>
     public double Median => Quantile(0.5);
     
@@ -199,23 +202,16 @@ public sealed class EmpiricalCdf : RunningStatisticBase<double, EmpiricalCdf>
     public override EmpiricalCdf CloneEmpty() => new(NumBins);
 
     /// <summary>
-    /// Merges another empirical CDF into this empirical CDF.
+    /// Merges another empirical CDF into this one.
     /// </summary>
     /// <param name="empiricalCdf">The other empirical CDF to merge in. Its bin count must
-    /// match this empirical CDF's.</param>
+    /// match this one's.</param>
     /// <remarks>
-    /// The merge works only when the two objects share a bin count: the merge then blends
-    /// the matching bins and replays the source's unflushed tail, and the result stays
-    /// exact.
-    ///
-    /// When the bin counts differ, the merge throws and leaves this empirical CDF
-    /// unchanged. An incompatible merge is an error, not a silent approximation. A caller
-    /// who wants to combine two empirical CDFs of different sizes should use
-    /// <see cref="InexactMerge" /> instead, which resamples the source's quantile curve
-    /// onto this object's bin grid.
+    /// The two objects must share a bin count. Otherwise the merge throws and leaves this
+    /// object unchanged. Use <see cref="InexactMerge" /> to combine different sizes.
     /// </remarks>
     /// <exception cref="ArgumentException">
-    /// Thrown when the other empirical CDF has a different number of bins. 
+    /// Thrown when the other empirical CDF has a different number of bins.
     /// This empirical CDF keeps its state when the merge throws.
     /// </exception>
     public override void Merge(EmpiricalCdf empiricalCdf)
@@ -279,28 +275,17 @@ public sealed class EmpiricalCdf : RunningStatisticBase<double, EmpiricalCdf>
     }
 
     /// <summary>
-    /// Merges another empirical CDF into this empirical CDF, approximating the other's
-    /// distribution on this empirical CDF's bin grid when the two bin counts differ.
+    /// Merges another empirical CDF into this one, approximating the other's distribution
+    /// on this one's bin grid when the bin counts differ.
     /// </summary>
     /// <param name="empiricalCdf">The other empirical CDF to merge in. It may have any
     /// number of bins.</param>
     /// <remarks>
-    /// Same bin count: this method merges exactly like <see cref="Merge" />, so the exact
-    /// path pays nothing for the approximation.
+    /// Same bin count: this method merges exactly like <see cref="Merge" />.
     ///
-    /// Different bin counts: the other's bins cannot be blended one for one, so the method
-    /// reads the other's quantile curve instead. That curve is sampled at this object's
-    /// own bin positions and blended in, and the other's unflushed raw tail is replayed
-    /// through this object's own buffer and flush.
-    ///
-    /// What stays exact: the observation counts, the minimum and the maximum, and this
-    /// object's own bins, which carry their own history untouched by the resampling. The
-    /// replayed tail values are exact too.
-    ///
-    /// What is approximate: the other's distribution, because its quantile curve is only
-    /// known at this object's bin positions. Between those positions the other's bin values
-    /// are estimates, so readouts that land away from them inherit that estimate. The other
-    /// object keeps its own state; only this object sees the approximation.
+    /// Different bin counts: the other's quantile curve is sampled at this object's bin
+    /// positions and blended in. The observation counts, the extremes and this object's own
+    /// bins stay exact. The other's distribution is approximate.
     /// </remarks>
     public void InexactMerge(EmpiricalCdf empiricalCdf)
     {
@@ -382,12 +367,10 @@ public sealed class EmpiricalCdf : RunningStatisticBase<double, EmpiricalCdf>
     /// Finds the pth quantile of the empirical CDF.
     /// </summary>
     /// <remarks>
-    /// The quantile estimate needs every bin filled by at least one full flush of observations.
-    /// While the number of observations is below the bin count, the estimate is undefined and
-    /// the method returns <see cref="double.NaN"/>, the value numeric statistics use for
-    /// undefined readouts. An invalid probability is a caller error and still throws.
+    /// The estimate needs at least one full window of observations. Below the bin count it
+    /// returns <see cref="double.NaN"/>. An invalid probability still throws.
     /// </remarks>
-    /// <param name="p">The probability for which to find the quantile. The value must lie between 0 and 1.</param>
+    /// <param name="p">The probability for which to find the quantile. It must lie between 0 and 1.</param>
     /// <returns>The pth quantile, or <see cref="double.NaN"/> when the number of observations
     /// is less than the number of bins.</returns>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="p"/> is not a valid probability.</exception>
@@ -434,13 +417,11 @@ public sealed class EmpiricalCdf : RunningStatisticBase<double, EmpiricalCdf>
     }
 
     /// <summary>
-    /// The probability that X will take on a value less than or equal to x.
+    /// Gets the probability that an observation is at or below a value.
     /// </summary>
     /// <remarks>
-    /// The CDF estimate needs every bin filled by at least one full flush of observations.
-    /// While the number of observations is below the bin count, the estimate is undefined and
-    /// the method returns <see cref="double.NaN"/>, the value numeric statistics use for
-    /// undefined readouts. A NaN query is a caller error and still throws.
+    /// The estimate needs at least one full window of observations. Below the bin count it
+    /// returns <see cref="double.NaN"/>. A NaN query still throws.
     /// </remarks>
     /// <param name="x">The value for which to compute the CDF.</param>
     /// <returns>The probability that X will take on a value less than or equal to x, or

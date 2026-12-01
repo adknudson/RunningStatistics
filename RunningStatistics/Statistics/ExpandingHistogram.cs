@@ -6,66 +6,19 @@ using System.Collections.Generic;
 namespace RunningStatistics;
 
 /// <summary>
-/// <para>
 /// A fixed-width histogram whose edges grow outward as data arrives. The constructor gives
-/// the starting edges; their spacing is the bin width, and that width never changes. When
-/// an observation falls outside the current edges, the class adds whole bins on that
-/// side until the observation fits inside them. Nothing is ever counted out of bounds:
-/// every finite observation ends in some bin.
-/// </para>
-/// <para>
-/// This follows the shape of OnlineStats.jl's <c>ExpandingHist</c> — expand the edges to
-/// cover the stream, never drop observations — but not its doubling rule. Julia's
-/// <c>ExpandingHist</c> keeps the bin count fixed and doubles the span toward the new
-/// point, merging adjacent bins so their widths double with it. Here the width is the
-/// invariant: bins are added instead of merged, so a bin read from the sketch always
-/// means "[low, low + width)". That is the fixed-width expanding binning the issue
-/// asks for, and it is what makes merges of aligned grids exact cell for cell.
-/// </para>
-/// <para>
-/// A value sits in the cell whose index is the floor of <c>(value - origin) / width</c>,
-/// with <c>origin</c> the constructor's lowest edge: bins are left-closed, <c>[a, b)</c>,
-/// and the rightmost bin closes on the outside, <c>[c, d]</c>. A value exactly on the
-/// current outer edge stays in the outer bin instead of opening a new one, the same
-/// convention <c>ExpandingHist</c>'s <c>binindex</c> answers with <c>left = true</c>
-/// and <c>closed = true</c>.
-/// </para>
+/// the starting edges, and their spacing is the bin width. When an observation falls outside
+/// the edges, whole bins are added on that side until it fits.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>Memory hazard.</b> The state is one bin per cell the stream's range covers, so it
-/// grows with the data, like <see cref="CountMap" /> grows with unique values. A stream
-/// spanning a huge range at a small width would allocate astronomically many bins — for
-/// instance observations at -1e-5 and 1e300 with width 1. The class guards this with a
-/// bin cap: by default a sketch holds at most 100,000 bins, and expansion past the cap
-/// throws and leaves the sketch exactly alone. The cap is the chosen guard policy (throw,
-/// not degrade), because there is no honest way to approximate a fixed-width grid you
-/// cannot afford: dropping bins would silently lose mass, and widening bins would break
-/// the width invariant the merge contract relies on. Callers who understand the hazard
-/// can raise the cap in the constructor; the hazard fact in the test project shows the
-/// guard refusing such a stream.
-/// </para>
-/// <para>
-/// The guarantees that hold after every route, fit, weighted fit, batch, merge, reset or
-/// clone: <see cref="Width" /> is the spacing of every neighbouring edge pair forever;
-/// the live cells are a contiguous run of the grid, so no gap inside the edges is ever
-/// open; the bin counts add to <see cref="Nobs" /> exactly, on every route; and the
-/// expansion is minimal, the edges cover exactly the cells the observations fell in.
-/// </para>
-/// <para>
-/// <see cref="Merge" /> is exact when the two grids are congruent: equal width and equal
-/// anchor origin, both bitwise, which puts their cells in one shared lattice. The merge
-/// then anchors each cell by its grid index and adds counts cell for cell, so it is
-/// associative and commutative, bitwise, and the merged edges span the union range. When
-/// the grids are not congruent — a different width, a different anchor, or a union span
-/// the cap cannot hold — an exact merge cannot keep every cell, so the merge throws and
-/// leaves this histogram alone; that is the house policy that an incompatible merge is
-/// an error, not a silent approximation. A caller who wants to combine mismatched grids
-/// opts in with <see cref="InexactMerge" />, which replays the source's cells at their
-/// midpoints. What stays exact there is the observation count, the sum of bin counts,
-/// and the fact that the merged edges cover both ranges; which observations sit in which
-/// bin is approximate, because a whole cell's count stands at that cell's midpoint.
-/// </para>
+/// The bin width never changes, so every bin means [low, low + width). Bins are left-closed,
+/// and the rightmost bin is closed on the outside.
+///
+/// The bin count grows with the range of the stream. A cap, 100,000 bins by default, guards
+/// memory: expansion past the cap throws and leaves the histogram unchanged.
+///
+/// <see cref="Merge" /> is exact when the two grids share a width and an anchor. Otherwise it
+/// throws, and <see cref="InexactMerge" /> replays the source's bins at their midpoints.
 /// </remarks>
 public sealed class ExpandingHistogram : RunningStatisticBase<double, ExpandingHistogram>, IEnumerable<ExpandingHistogram.Bin>
 {
@@ -86,25 +39,17 @@ public sealed class ExpandingHistogram : RunningStatisticBase<double, ExpandingH
     private long[] _counts;
 
     /// <summary>
-    /// Initializes a new instance of the <see cref="ExpandingHistogram"/> class.
+    /// Creates a histogram on a grid that starts at the given edges and may grow.
     /// </summary>
-    /// <param name="edges">The starting edges, at least 2, finite, in strictly
-    /// monotonically increasing order, evenly spaced. The spacing of the first pair is
-    /// the bin width; every later gap must equal it, because this class keeps one
-    /// fixed-width grid forever.</param>
-    ///
-    /// <param name="maxBins">The most bins the histogram may ever hold. Expansion past
-    /// the cap throws and leaves the histogram alone; see the memory-hazard note. The
-    /// default 100,000 is the house guard policy for this class.</param>
-    ///
-    /// <exception cref="ArgumentOutOfRangeException">Thrown when the constructor receives
-    /// fewer than 2 edges, or when <paramref name="maxBins"/> is below the starting bin
-    /// count.</exception>
-    ///
-    /// <exception cref="ArgumentException">Thrown when an edge value is NaN or infinite,
-    /// when the edges are not strictly monotonically increasing, when they are not evenly
-    /// spaced, or when <paramref name="maxBins"/> is below 2 (no grid to start on).</exception>
-    ///
+    /// <param name="edges">The starting edges: at least 2, finite, strictly increasing and
+    /// evenly spaced. The first gap is the bin width.</param>
+    /// <param name="maxBins">The most bins the histogram may ever hold. Must be at least the
+    /// starting bin count.</param>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when there are fewer than 2
+    /// edges, or when <paramref name="maxBins"/> is below the starting bin count.</exception>
+    /// <exception cref="ArgumentException">Thrown when an edge is not finite, when the edges
+    /// are not strictly increasing or not evenly spaced, or when <paramref name="maxBins"/>
+    /// is below 2.</exception>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="edges"/> is null.</exception>
     public ExpandingHistogram(IEnumerable<double> edges, int maxBins = 100_000)
     {
@@ -179,18 +124,13 @@ public sealed class ExpandingHistogram : RunningStatisticBase<double, ExpandingH
     }
 
     /// <summary>
-    /// Initializes a new instance of the <see cref="ExpandingHistogram"/> class on a grid
-    /// of <paramref name="initialBins"/> bins of <paramref name="width"/> centered on
-    /// zero, the width/initial-count convenience form. With an even bin count the grid
-    /// spans [-initialBins/2 * width, initialBins/2 * width).
+    /// Creates a histogram on a grid of <paramref name="initialBins"/> bins of
+    /// <paramref name="width"/> centered on zero.
     /// </summary>
     /// <param name="initialBins">The number of bins to start with. Must be at least 2.</param>
-    ///
     /// <param name="width">The fixed bin width. Must be finite and positive.</param>
-    ///
     /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="initialBins"/>
     /// is below 2.</exception>
-    ///
     /// <exception cref="ArgumentException">Thrown when <paramref name="width"/> is not a
     /// positive finite number.</exception>
     public ExpandingHistogram(int initialBins, double width = 1.0)
@@ -227,32 +167,28 @@ public sealed class ExpandingHistogram : RunningStatisticBase<double, ExpandingH
     }
 
     /// <summary>
-    /// Gets the fixed bin width: the spacing of every neighbouring edge pair, forever.
+    /// Gets the fixed bin width.
     /// </summary>
     public double Width => _width;
 
     /// <summary>
-    /// Gets the bin cap: the most bins the histogram may ever hold before expansion
-    /// throws.
+    /// Gets the bin cap: the most bins the histogram may hold before expansion throws.
     /// </summary>
     public int MaxBins => _maxBins;
 
     /// <summary>
-    /// Gets the current number of bins. It starts at the constructor's bin count and
-    /// only grows, by the bins needed to cover the new observation, never more.
+    /// Gets the current number of bins. The count starts at the constructor's value and
+    /// grows only as needed to cover new observations.
     /// </summary>
     public int NumBins => _numBins;
 
     /// <summary>
-    /// Gets the current edges: one more than the bins, still one fixed-width grid, with
-    /// no open gap inside them.
+    /// Gets the current edges: one more than the bins, on one fixed-width grid.
     /// </summary>
     public IEnumerable<double> Edges => ComputeEdges();
 
     /// <summary>
-    /// Gets the current bins, from the lowest cell up. The readout wraps the live cells
-    /// in fresh <see cref="Bin"/> objects; the histogram's own state is the grid anchor,
-    /// the width and the counts.
+    /// Gets the current bins, from the lowest cell up.
     /// </summary>
     public IEnumerable<Bin> Bins => ComputeBins();
 
@@ -280,7 +216,7 @@ public sealed class ExpandingHistogram : RunningStatisticBase<double, ExpandingH
     /// <inheritdoc/>
     /// <exception cref="ArgumentException">
     /// Thrown when <paramref name="value"/> is NaN or infinity, or when expansion past
-    /// the bin cap would be needed (the histogram keeps its state).
+    /// the bin cap would be needed. The histogram keeps its state on a rejected value.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">
     /// Thrown when <paramref name="count"/> is negative.
@@ -434,28 +370,21 @@ public sealed class ExpandingHistogram : RunningStatisticBase<double, ExpandingH
     }
 
     /// <summary>
-    /// Merges another expanding histogram into this histogram, keeping every cell of
-    /// both grids.
+    /// Merges another expanding histogram into this one, keeping every cell of both grids.
     /// </summary>
     /// <param name="expandingHistogram">The other histogram to merge in. Its grid must
-    /// be congruent to this histogram's.</param>
+    /// match this histogram's width and anchor.</param>
     /// <remarks>
-    /// Congruent grids — equal width and equal anchor origin, bitwise — share one
-    /// lattice, so the merge anchors each cell by its grid index and adds counts cell
-    /// for cell. Nothing is approximated: the merged counts add to the two observation
-    /// counts exactly, the merged edges span the union range, and the merge is
-    /// associative and commutative, bitwise, because cell-level addition of counts is
-    /// integer addition.
+    /// Congruent grids share one lattice, so the merge adds counts cell for cell. The result
+    /// is exact and order-independent.
     ///
-    /// When the grids are not congruent — a different width, a different anchor, or a
-    /// union span the cap cannot hold — an exact merge cannot keep every cell, so the
-    /// merge throws and leaves this histogram alone. That is the house policy that an
-    /// incompatible merge is an error, not a silent approximation. A caller who wants to
-    /// combine mismatched grids should use <see cref="InexactMerge"/> instead.
+    /// When the grids differ, or the union of the live cells would pass the cap, the merge
+    /// throws and leaves this histogram unchanged. Use <see cref="InexactMerge"/> to combine
+    /// mismatched grids.
     /// </remarks>
-    /// <exception cref="ArgumentException">Thrown when the other histogram's grid is not
-    /// congruent to this histogram's, or when the union of the live cells would pass
-    /// this histogram's cap. This histogram keeps its state when the merge throws.</exception>
+    /// <exception cref="ArgumentException">Thrown when the other histogram's grid does not
+    /// match, or when the union of the live cells would pass the cap. This histogram keeps
+    /// its state when the merge throws.</exception>
     public override void Merge(ExpandingHistogram expandingHistogram)
     {
         if (!CanMergeExactly(expandingHistogram))
@@ -487,30 +416,19 @@ public sealed class ExpandingHistogram : RunningStatisticBase<double, ExpandingH
     }
 
     /// <summary>
-    /// Merges another expanding histogram into this histogram, approximating the
-    /// source's cells at their midpoints when the two grids do not merge exactly.
+    /// Merges another expanding histogram into this one, approximating the source's cells at
+    /// their midpoints when the two grids do not merge exactly.
     /// </summary>
     /// <param name="expandingHistogram">The other histogram to merge in. It may sit on
     /// any grid; this histogram's grid and cap govern the result.</param>
     /// <remarks>
-    /// Congruent grids: this method merges exactly like <see cref="Merge"/>, so an
-    /// aligned pair pays nothing for the approximation.
+    /// Matching grids: this method merges exactly like <see cref="Merge"/>.
     ///
-    /// Mismatched grids: the other's cells cannot be added on this lattice cell for
-    /// cell, so each of its cells stands for its count at that cell's midpoint, the
-    /// place the source believed those observations to sit. The replay fits those
-    /// weighted midpoints into this histogram, expanding this histogram's grid as the
-    /// replay needs, the same route a source bin's midpoint takes in <c>Hist</c>'s
-    /// approximate merge.
+    /// Mismatched grids: each source cell counts at its midpoint, and this histogram's grid
+    /// grows as the replay needs. The observation count and the sum of bin counts stay
+    /// exact. Which observations sit in which bin is approximate.
     ///
-    /// What stays exact: the observation counts and the sum of bin counts, and the
-    /// merged edges covering the fitted values. What is approximate: which
-    /// observations sit in which bin, because a whole cell's count stands at one
-    /// midpoint. The replay follows this histogram's own grid, so the cell-level
-    /// result depends on the replay order; the count identities do not.
-    ///
-    /// A pair whose replay would pass this histogram's cap throws before anything
-    /// changes, like every rejected merge in the house.
+    /// A replay that would pass the cap throws before anything changes.
     /// </remarks>
     /// <exception cref="ArgumentException">Thrown when the source's non-empty cells
     /// would need this grid to pass its cap. This histogram keeps its state.</exception>
@@ -596,9 +514,7 @@ public sealed class ExpandingHistogram : RunningStatisticBase<double, ExpandingH
 
 
     /// <summary>
-    /// Represents a bin in an expanding histogram: one cell of the fixed-width grid and
-    /// its count. The readout wraps the grid's live cells; the histogram keeps the grid
-    /// anchor and the counts, not these objects.
+    /// A bin in an expanding histogram: one cell of the fixed-width grid and its count.
     /// </summary>
     public sealed class Bin : IEquatable<Bin>
     {
@@ -639,7 +555,7 @@ public sealed class ExpandingHistogram : RunningStatisticBase<double, ExpandingH
         public bool ClosedRight { get; }
 
         /// <summary>
-        /// Gets the midpoint of the bin: lower plus half the fixed width.
+        /// Gets the midpoint of the bin: the lower bound plus half the fixed width.
         /// </summary>
         public double Midpoint => Lower + (Upper - Lower) / 2;
 

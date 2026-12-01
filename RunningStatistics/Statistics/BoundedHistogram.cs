@@ -6,61 +6,19 @@ using System.Collections.Generic;
 namespace RunningStatistics;
 
 /// <summary>
-/// <para>
-/// A histogram whose bin count never passes a cap. Every bin holds a center and a count.
-/// A <see cref="Fit(double)" /> puts the observation in a bin of its own at that value;
-/// whenever the bins pass the cap, the two closest ones merge into a single bin whose
-/// center is the count-weighted average of the two centers and whose count is their sum.
-/// Merging the closest pair crushes the densest part of the distribution first, so the
-/// bins that survive trace the shape where the data is thickest. Memory is bounded by
-/// the cap however long the stream is.
-/// </para>
-/// <para>
-/// This is the merge-based adaptive histogram family: OnlineStats.jl's <c>KHist</c>,
-/// after Ben-Haim's "A theory and an algorithm for adaptive histogramming"
-/// (<see href="https://www.jmlr.org/papers/volume11/ben-haim10a/ben-haim10a.pdf">
-/// https://www.jmlr.org/papers/volume11/ben-haim10a/ben-haim10a.pdf</see>). Three
-/// choices differ from Julia's <c>KHist</c>, and each one is documented below. Julia
-/// never lets the extreme bins merge, pinning the stream's minimum and maximum as bin
-/// centers; here the closest pair is the closest pair wherever it sits, so a cap of
-/// one is legal, and the true extremes are instead tracked exactly, apart from the bins.
-/// Julia inserts a duplicate bin when a value repeats and lets a zero-gap merge fold it
-/// in once the cap passes; here a repeated value increments the bin already sitting
-/// there, the canonical form of the same bin set. Julia requires a cap above two;
-/// this class requires at least one.
-/// </para>
-/// <para>
-/// The merge rule is fully deterministic: the scan walks the centers in ascending order
-/// and keeps the first pair with a strictly smallest gap, so a tie merges the leftmost
-/// pair.
-/// </para>
+/// A histogram that caps its bin count. A fit puts an observation in a bin of its own;
+/// when the bins pass the cap, the two closest bins merge into one. Memory therefore
+/// stays bounded however long the stream is, and the bins that survive sit where the
+/// data is densest.
 /// </summary>
 /// <remarks>
-/// <para>
-/// The guarantees that hold after every route, fit, weighted fit, batch, merge or reset:
-/// the bins are sorted by strictly increasing centers; the bin count never passes the
-/// cap; and the counts add to the observation count exactly, so mass is conserved even
-/// though observations are moved through merges. The <see cref="Min" /> and
-/// <see cref="Max" /> readouts are exact for the stream: an <c>Extrema</c> tracks them
-/// apart from the bins, so merging bins cannot move the extremes. The readouts that
-/// read the bins — <see cref="Mean" />, <see cref="Median" />,
-/// <see cref="Quantile(double)" /> and <see cref="Cdf(double)" /> — are approximate,
-/// because the bins themselves approximate the stream.
-/// </para>
-/// <para>
-/// <see cref="Merge" /> stays exact inside the class's two-step policy. Each bin of
-/// each sketch is a claim, "this many observations sit at this center"; the merge
-/// unions those claims, and when the union still fits under the cap the result is
-/// exact and order-independent, associative and commutative on the pairs it accepts.
-/// When the union would pass the cap, an exact merge cannot keep every claim, so the
-/// merge throws and leaves this histogram alone; a caller who wants the approximation
-/// opts in with <see cref="InexactMerge" />. That method replays the source's bins
-/// through this histogram's own closest-pair rule. The merged sketch then conserves
-/// mass exactly, keeps its counts, extremes and cap honest, and treats every source
-/// bin's count as sitting at that bin's center. Which bins survive depends on the
-/// replay order, so the bin-level result is order-dependent; the count and mass
-/// identities are not.
-/// </para>
+/// The bins stay sorted by center, the bin count never passes the cap, and the bin
+/// counts add up to <see cref="Nobs" />. <see cref="Min" /> and <see cref="Max" /> are
+/// exact for the stream. The readouts that read the bins approximate the stream.
+///
+/// <see cref="Merge" /> keeps every bin of both histograms and throws when the union
+/// would pass the cap. <see cref="InexactMerge" /> handles that case by replaying the
+/// source's bins through this histogram's own merge rule.
 /// </remarks>
 public sealed class BoundedHistogram : RunningStatisticBase<double, BoundedHistogram>, IEnumerable<BoundedHistogram.Bin>
 {
@@ -70,15 +28,12 @@ public sealed class BoundedHistogram : RunningStatisticBase<double, BoundedHisto
     private long _nobs;
 
     /// <summary>
-    /// Initializes a new instance of the <see cref="BoundedHistogram"/> class.
+    /// Creates an empty histogram.
     /// </summary>
-    /// <param name="maxBins">The most bins the histogram may hold. The default 1000
-    /// matches OnlineStats.jl's default cap. A larger cap keeps more shape but costs
-    /// more per merge: past the cap every fitted observation scans all the gaps once
-    /// to find the closest pair.</param>
-    ///
+    /// <param name="maxBins">The most bins the histogram may hold. A larger cap keeps
+    /// more detail but costs more per fit. Must be at least 1.</param>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="maxBins"/>
-    /// is below 1. A cap of zero would keep no bin for the first observation.</exception>
+    /// is below 1.</exception>
     public BoundedHistogram(int maxBins = 1000)
     {
         if (maxBins < 1)
@@ -95,62 +50,54 @@ public sealed class BoundedHistogram : RunningStatisticBase<double, BoundedHisto
     public override long Nobs => _nobs;
 
     /// <summary>
-    /// Gets the bin cap: the most bins the histogram holds at once.
+    /// Gets the most bins the histogram holds at once.
     /// </summary>
     public int MaxBins => _maxBins;
 
     /// <summary>
-    /// Gets the number of bins held so far. The count only grows while the histogram
-    /// is below its cap; at the cap every further fit trades two bins for one.
+    /// Gets the number of bins held now. The count grows until it reaches the cap.
     /// </summary>
     public int NumBins => _bins.Count;
 
     /// <summary>
-    /// Gets the bins, in ascending center order. The readout is the live bin list, so
-    /// a later fit can move what a caller still holds; the <see cref="Bin"/> type's
-    /// <c>Center</c> and <c>Nobs</c> are the pair a bin holds.
+    /// Gets the bins in ascending center order. The list is live, so a later fit can
+    /// change what a caller still holds.
     /// </summary>
     public IEnumerable<Bin> Bins => _bins;
 
     /// <summary>
-    /// Gets the bin edges: the boundaries halfway between neighboring centers, with
-    /// the outermost centers themselves closing the ends, OnlineStats.jl's convention.
-    /// There is one more edge than bins, and the readout is fresh: the centers move on
-    /// every merge, so nothing is cached.
+    /// Gets the bin edges: the midpoints between neighboring centers, with the outermost
+    /// centers closing the ends. The readout is fresh on every call.
     /// </summary>
     public double[] Edges => ComputeEdges();
 
     /// <summary>
-    /// Gets the smallest observation fitted. The value is exact for the stream: an
-    /// <see cref="Extrema"/> tracks it apart from the bins, so merging bins cannot
-    /// move it. The readout is NaN while nothing was fitted.
+    /// Gets the smallest observation fitted. The value is exact for the stream. It is
+    /// NaN while nothing was fitted.
     /// </summary>
     public double Min => _extrema.Min;
 
     /// <summary>
-    /// Gets the largest observation fitted. The value is exact for the stream, the
-    /// same way <see cref="Min" /> is.
+    /// Gets the largest observation fitted. The value is exact for the stream. It is
+    /// NaN while nothing was fitted.
     /// </summary>
     public double Max => _extrema.Max;
 
     /// <summary>
-    /// Gets the mean of the bins: every bin's center weighted by its count. The value
-    /// approximates the stream's mean, because the bins approximate the stream. It is
-    /// NaN while nothing was fitted.
+    /// Gets the mean of the bins, weighting each center by its count. The value
+    /// approximates the stream's mean. It is NaN while nothing was fitted.
     /// </summary>
     public double Mean => ComputeMean();
 
     /// <summary>
-    /// Gets the median of the bins, the 0.5 quantile of <see cref="Quantile(double)" />.
-    /// The value approximates the stream's median.
+    /// Gets the median of the bins, the 0.5 quantile. The value approximates the
+    /// stream's median.
     /// </summary>
     public double Median => Quantile(0.5);
 
     /// <inheritdoc/>
     /// <exception cref="ArgumentException">
-    /// Thrown when <paramref name="value"/> is NaN or infinity. A bin center carries
-    /// the place its count sits, so an infinite observation would poison the merge
-    /// arithmetic; only finite observations are data.
+    /// Thrown when <paramref name="value"/> is NaN or infinity.
     /// </exception>
     public override void Fit(double value)
     {
@@ -181,12 +128,9 @@ public sealed class BoundedHistogram : RunningStatisticBase<double, BoundedHisto
 
     /// <inheritdoc/>
     /// <remarks>
-    /// The weighted route adds one bin holding the whole count — or adds the count to
-    /// the bin already sitting at the value — where the same number of single fits
-    /// would merge the closest pair after every unit. The two routes agree exactly on
-    /// the stream's mass and extremes; their bin sets can differ by one merge decision
-    /// when the cap is crossed mid-count, and match bitwise while they stay below the
-    /// cap.
+    /// A weighted fit adds one bin holding the whole count, or adds the count to the bin
+    /// already at the value. It agrees with the same number of single fits on the mass
+    /// and the extremes. The bin sets can differ by one merge when the cap is crossed.
     /// </remarks>
     public override void UncheckedFit(double value, long count)
     {
@@ -210,9 +154,6 @@ public sealed class BoundedHistogram : RunningStatisticBase<double, BoundedHisto
     /// </summary>
     private void InsertOrIncrement(double center, long count)
     {
-        // Upper-bound search for the first bin at or above the center. The centers
-        // stay strictly increasing because duplicates are folded in rather than
-        // inserted, so the window halves well.
         var low = 0;
         var high = _bins.Count;
         while (low < high)
@@ -318,24 +259,17 @@ public sealed class BoundedHistogram : RunningStatisticBase<double, BoundedHisto
     public override BoundedHistogram CloneEmpty() => new(_maxBins);
 
     /// <summary>
-    /// Merges another bounded histogram into this histogram, keeping every bin claim
-    /// of both sketches.
+    /// Merges another bounded histogram into this histogram, keeping every bin of both.
     /// </summary>
     /// <param name="boundedHistogram">The other histogram to merge in. It must share
     /// this histogram's cap.</param>
     /// <remarks>
-    /// Each bin of each sketch claims "this many observations sit at this center". The
-    /// merge unions those claims, combining counts whose centers match. When the union
-    /// still fits under the shared cap, the result is exact at the sketch level: no
-    /// claim is lost, mass and counts stay exact, and the merge is associative and
-    /// commutative on the pairs it accepts, bitwise independent of order.
+    /// The merge combines bins at matching centers. When the union still fits under the
+    /// shared cap, the result is exact: no bin is lost, and the merge is order-independent.
     ///
-    /// When the union would pass the cap, an exact merge cannot keep every claim, so
-    /// the merge throws and leaves this histogram unchanged — the house policy that an
-    /// incompatible merge is an error, not a silent approximation. A caller who wants
-    /// to combine histograms whose claims do not fit together should use
-    /// <see cref="InexactMerge" /> instead, which replays the source's bins through
-    /// this histogram's closest-pair rule.
+    /// When the union would pass the cap, the merge throws and leaves this histogram
+    /// unchanged. Use <see cref="InexactMerge" /> to combine histograms whose bins do
+    /// not fit together.
     /// </remarks>
     /// <exception cref="ArgumentException">Thrown when the other histogram has a
     /// different cap, or when the union of the two bin sets would pass the cap. This
@@ -362,30 +296,21 @@ public sealed class BoundedHistogram : RunningStatisticBase<double, BoundedHisto
     }
 
     /// <summary>
-    /// Merges another bounded histogram into this histogram, replaying the source's
-    /// bins through this histogram's closest-pair rule when the two bin sets cannot
-    /// merge exactly.
+    /// Merges another bounded histogram into this histogram, replaying the source's bins
+    /// through this histogram's closest-pair rule when the two bin sets cannot merge
+    /// exactly.
     /// </summary>
     /// <param name="boundedHistogram">The other histogram to merge in. It may have
-    /// any cap; this histogram's own cap governs the merged sketch.</param>
+    /// any cap; this histogram's own cap governs the result.</param>
     /// <remarks>
-    /// Claims that fit together: the method merges exactly like
-    /// <see cref="Merge" />, so an exact pair pays nothing for the approximation.
+    /// Bins that fit together merge exactly, like <see cref="Merge" />.
     ///
-    /// Claims that do not: each source bin stands for its count at its center, the
-    /// place the source sketch believed those observations to sit. The replay inserts
-    /// those weighted bins one at a time and runs this histogram's merge step
-    /// whenever the cap passes, so the merged sketch honors this histogram's own
-    /// closest-pair rule throughout.
+    /// Bins that do not fit are replayed one at a time: each source bin stands for its
+    /// count at its center, and this histogram merges as the cap requires.
     ///
-    /// What stays exact: the observation count, the sum of bin counts, and the
-    /// minimum and maximum of both streams.
-    ///
-    /// What is approximate: which observations sit in which bin. A source bin's count
-    /// sits at that bin's center even when the observations behind it were spread
-    /// around it, and the replay's merge decisions depend on the replay order, so
-    /// merging A into B and B into A can leave different bin sets. The count and
-    /// mass identities hold in both directions.
+    /// The observation count, the sum of bin counts, and both extremes stay exact. Which
+    /// observations sit in which bin is approximate, and the result can depend on the
+    /// order of the merge.
     /// </remarks>
     public void InexactMerge(BoundedHistogram boundedHistogram)
     {
@@ -410,9 +335,8 @@ public sealed class BoundedHistogram : RunningStatisticBase<double, BoundedHisto
     }
 
     /// <summary>
-    /// Replaces this histogram's bins with the union of both bin sets, combining the
-    /// counts whose centers match. The merge is only reached when the union fits
-    /// under the cap, so no bin is dropped.
+    /// Replaces this histogram's bins with the union of both bin sets, combining counts
+    /// whose centers match. The union always fits under the cap.
     /// </summary>
     private void RebuildUnion(BoundedHistogram other)
     {
@@ -464,17 +388,15 @@ public sealed class BoundedHistogram : RunningStatisticBase<double, BoundedHisto
     }
 
     /// <summary>
-    /// Finds the pth quantile of the bins. Each bin's count sits at its center, and
-    /// the quantile interpolates linearly between neighboring centers so the mass
-    /// fraction at a center reads at that center's cumulative midpoint, the same
-    /// convention a sample CDF uses.
+    /// Finds the pth quantile of the bins. Each bin's count sits at its center, and the
+    /// quantile interpolates between neighboring centers.
     /// </summary>
     /// <remarks>
-    /// The estimate is approximate: a bin's count stands at one center, not at the
-    /// observations behind it. The readout is NaN while nothing was fitted.
+    /// The estimate is approximate, because a bin's count stands at one center. The
+    /// readout is NaN while nothing was fitted.
     /// </remarks>
-    /// <param name="p">The probability for which to find the quantile. The value must
-    /// lie in the interval [0, 1].</param>
+    /// <param name="p">The probability for which to find the quantile. It must lie in
+    /// [0, 1].</param>
     /// <returns>The pth quantile of the bins, or NaN when the histogram holds no
     /// observations.</returns>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="p"/>
@@ -512,13 +434,11 @@ public sealed class BoundedHistogram : RunningStatisticBase<double, BoundedHisto
     }
 
     /// <summary>
-    /// The probability that an observation of the stream sits at or below the given
-    /// value: the fraction of the bins' mass whose center is at or below it.
+    /// Gets the fraction of the bins' mass whose center is at or below a value.
     /// </summary>
     /// <remarks>
-    /// The estimate is approximate for the same reason the other bin readouts are. The
-    /// readout is NaN while nothing was fitted. An infinite query is fine: a value at
-    /// or below every center answers 1, above them 0.
+    /// The estimate is approximate, like the other bin readouts. The readout is NaN while
+    /// nothing was fitted.
     /// </remarks>
     /// <param name="x">The value for which to compute the CDF.</param>
     /// <returns>The fraction of the bins' mass at or below <paramref name="x"/>, or
@@ -559,9 +479,8 @@ public sealed class BoundedHistogram : RunningStatisticBase<double, BoundedHisto
     }
 
     /// <summary>
-    /// Builds the edges array: the two outermost centers close the ends and each
-    /// interior edge sits halfway between its neighboring centers. The halves are
-    /// computed before the sum so the readout cannot overflow on extreme centers.
+    /// Builds the edges array: each interior edge sits halfway between its neighboring
+    /// centers, and the two outermost centers close the ends.
     /// </summary>
     private double[] ComputeEdges()
     {
@@ -582,9 +501,7 @@ public sealed class BoundedHistogram : RunningStatisticBase<double, BoundedHisto
     }
 
     /// <summary>
-    /// Weights each center by its own count before adding: every term is a convex
-    /// scaling of a center, so no term can exceed the extreme centers and the sum
-    /// cannot overflow on finite data.
+    /// Computes the mean of the bins, weighting each center by its count.
     /// </summary>
     private double ComputeMean()
     {
@@ -611,7 +528,7 @@ public sealed class BoundedHistogram : RunningStatisticBase<double, BoundedHisto
 
 
     /// <summary>
-    /// Represents a bin in a bounded histogram: a center holding a count.
+    /// A bin in a bounded histogram: a center and the count of observations at it.
     /// </summary>
     public sealed class Bin : IEquatable<Bin>
     {
@@ -622,8 +539,8 @@ public sealed class BoundedHistogram : RunningStatisticBase<double, BoundedHisto
         }
 
         /// <summary>
-        /// Gets the center of the bin: the place the bin's count sits. Merges move it
-        /// to the count-weighted average of the merged centers.
+        /// Gets the center of the bin. A merge moves it to the count-weighted average of
+        /// the merged centers.
         /// </summary>
         public double Center { get; private set; }
 
@@ -642,10 +559,7 @@ public sealed class BoundedHistogram : RunningStatisticBase<double, BoundedHisto
         }
 
         /// <summary>
-        /// Moves the bin to a new center and count in one merge step: the merged
-        /// center is the count-weighted average of the two centers, and the merged
-        /// count is their sum. Only merge steps inside the class run this, and their
-        /// callers hold the counts that made the sum fit, so no count check is needed.
+        /// Moves the bin to a new center and count in one merge step.
         /// </summary>
         internal void MergeInto(double newCenter, long newCount)
         {
@@ -654,9 +568,8 @@ public sealed class BoundedHistogram : RunningStatisticBase<double, BoundedHisto
         }
 
         /// <summary>
-        /// Bins are equal when they sit at the same center: the count is state, not
-        /// structure, the same way a fixed <see cref="Histogram"/> bin is equal to
-        /// another bin of the same bounds whatever each bin holds.
+        /// Two bins are equal when they sit at the same center. The count is not part of
+        /// the identity.
         /// </summary>
         public bool Equals(Bin? other)
         {

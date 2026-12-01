@@ -5,6 +5,9 @@ namespace RunningStatistics;
 
 public sealed partial class Beta
 {
+    /// <summary>
+    /// Gets the probability density of the fitted Beta distribution at a value.
+    /// </summary>
     public double Pdf(double x)
     {
         return BetaPdf(Successes, Failures, x);
@@ -82,6 +85,14 @@ public sealed partial class Beta
         return aa + bb + cc;
     }
     
+    /// <summary>
+    /// Gets the probability that an observation of the fitted Beta distribution is at or
+    /// below a value.
+    /// </summary>
+    /// <exception cref="ArgumentException">
+    /// Thrown when both the success and failure counts are zero, because the CDF is
+    /// undefined then.
+    /// </exception>
     public double Cdf(double x)
     {
         if (Successes == 0 && Failures == 0)
@@ -124,6 +135,9 @@ public sealed partial class Beta
         return SpecialFunctions.UnsafeBetaRegularized(a, b, x);
     }
     
+    /// <summary>
+    /// Gets the value below which the given fraction of the fitted Beta distribution lies.
+    /// </summary>
     public double Quantile(double p)
     {
         Require.ValidProbability(p);

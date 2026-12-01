@@ -4,57 +4,22 @@ using System.Collections.Generic;
 namespace RunningStatistics;
 
 /// <summary>
-/// <para>
-/// Holds a uniform random sample of the observations fitted so far. The reservoir
-/// keeps at most <see cref="SampleSize"/> items, and that state never grows, however
-/// long the stream is. After n observations every observation sits in the sample with
-/// probability min(n, k) / n, so the sample is unbiased for the whole stream: it says
-/// as much about the beginning as about the end.
-/// </para>
-/// <para>
-/// While the stream is shorter than the reservoir the sample is the whole stream, in
-/// fit order. Past that, observation number n takes a slot drawn evenly from the
-/// reservoir's indices with probability k / n — Algorithm R of Jeffrey Vitter's 1985
-/// paper ("Random sampling with a reservoir", <see href="https://dl.acm.org/doi/10.1145/3147.3165">
-/// https://dl.acm.org/doi/10.1145/3147.3165</see>). A one-line induction proves the
-/// uniformity: observation i arrives with probability k / i and then survives every
-/// later replacement step, whose probabilities telescope to i / n.
-/// </para>
-/// <para>
-/// This mirrors the <c>ReservoirSample</c> in OnlineStats.jl: the constructor takes
-/// the sample size k, <c>fit!</c> runs Algorithm R, the merge swaps slots at random
-/// weighted by the observation counts, and the readout is the sample itself.
-/// </para>
+/// Holds a uniform random sample of the observations fitted so far. The reservoir keeps at
+/// most <see cref="SampleSize"/> items, so its state never grows. After n observations every
+/// one sits in the sample with probability min(n, k) / n.
 /// </summary>
 /// <remarks>
-/// <para>
-/// The state is the reservoir alone: min(n, k) items. <see cref="Nobs"/> counts
-/// every observation, not just the ones in the sample. A merge requires equal sample
-/// sizes, and merging two reservoirs weighted by their observation counts keeps
-/// every observation's inclusion probability at k / (n1 + n2) when both reservoirs
-/// are full. When one is still filling, the merge falls back to a weighted draw from
-/// the two pools by each reservoir's observations-per-slot share; that draw is close
-/// to uniform, but the exact marginal is only guaranteed on the slot-wise path. The
-/// merge is order-tolerant: both merge directions draw from the same distribution,
-/// but not from the same random bits.
-/// </para>
-/// <para>
-/// The default constructor draws from <c>Random.Shared</c>: the process-wide random
-/// generator, seeded at random. Default reservoirs therefore read back differently
-/// across runs. Hand the constructor a seed, or your own <c>Random</c>, when you
-/// need reproducible draws. A clone shares its source's generator: its draws
-/// continue the same stream rather than restart from a seed, and a
-/// <see cref="CloneEmpty"/> fed into a <see cref="Merge"/> is exactly reproducible
-/// only while nobody else consumes that generator between the two calls.
-/// </para>
-/// <para>
-/// The <see cref="Fit(IEnumerable&lt;TObs&gt;)" /> batch routes fold into a fresh
-/// reservoir that shares this one's generator and merge that reservoir in, so a
-/// batch counts as a stream of its own under the merge rule above. A weighted
-/// <see cref="Fit(TObs, long)" /> fits count copies, each holding its own position
-/// in the stream and drawing its own replacement slot: it ends exactly where the
-/// same number of single fits does, with the same generator state.
-/// </para>
+/// While the stream is shorter than the reservoir, the sample is the whole stream in fit
+/// order. Past that, each new observation replaces a random slot with probability k / n
+/// (Vitter's Algorithm R).
+///
+/// A merge requires equal sample sizes. With both reservoirs full, each slot keeps its item in
+/// proportion to the two observation counts. While one is still filling, the merge draws from
+/// the two pools by their share of observations. The merge is order-tolerant but not bitwise
+/// commutative.
+///
+/// The default constructor draws from <c>Random.Shared</c>, so default samples differ across
+/// runs. Pass a seed or your own <c>Random</c> for reproducible draws.
 /// </remarks>
 public sealed class ReservoirSample<TObs> : RunningStatisticBase<TObs, ReservoirSample<TObs>>
     where TObs : notnull
@@ -65,22 +30,18 @@ public sealed class ReservoirSample<TObs> : RunningStatisticBase<TObs, Reservoir
     private readonly Random _rng;
 
     /// <summary>
-    /// A reservoir must hold at least one item: k of 0 samples nothing, and a
-    /// caller who wants no sample can afford to keep no reservoir at all.
+    /// The smallest sample size allowed.
     /// </summary>
     private const int MinSampleSize = 1;
 
     /// <summary>
-    /// Reservoir ceiling: a million items. Past this the reservoir is a million-
-    /// item collection, and keeping a plain collection of the stream — with exact
-    /// statistics inside it — is the better choice.
+    /// The largest sample size allowed.
     /// </summary>
     private const int MaxSampleSize = 1 << 20;
 
     /// <summary>
-    /// Creates a reservoir of the given size drawing from <c>Random.Shared</c>.
-    /// Draws from that generator differ between runs; see the seed constructors
-    /// for reproducible draws.
+    /// Creates a reservoir of the given size drawing from <c>Random.Shared</c>. Draws differ
+    /// between runs; use a seed constructor for reproducible draws.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">
     /// Thrown when <paramref name="sampleSize"/> is outside 1 to 2^20.
@@ -93,8 +54,8 @@ public sealed class ReservoirSample<TObs> : RunningStatisticBase<TObs, Reservoir
     }
 
     /// <summary>
-    /// Creates a reservoir of the given size with a private random generator of
-    /// the given seed: every run draws the same sequence.
+    /// Creates a reservoir of the given size with a private random generator of the given
+    /// seed. Every run draws the same sequence.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">
     /// Thrown when <paramref name="sampleSize"/> is outside 1 to 2^20.
@@ -108,8 +69,6 @@ public sealed class ReservoirSample<TObs> : RunningStatisticBase<TObs, Reservoir
 
     /// <summary>
     /// Creates a reservoir of the given size drawing from a caller's generator.
-    /// Share a generator on purpose when reservoirs must draw the same stream
-    /// (or a fixed seed's sequence); hand a fresh one when they must not.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">
     /// Thrown when <paramref name="sampleSize"/> is outside 1 to 2^20.
@@ -140,27 +99,24 @@ public sealed class ReservoirSample<TObs> : RunningStatisticBase<TObs, Reservoir
     public override long Nobs => _nobs;
 
     /// <summary>
-    /// The reservoir's capacity k: the most items the sample can hold.
+    /// Gets the reservoir's capacity: the most items the sample can hold.
     /// </summary>
     public int SampleSize => _sampleSize;
 
     /// <summary>
-    /// The number of items in the sample so far: min(Nobs, SampleSize).
+    /// Gets the number of items in the sample so far: min(Nobs, SampleSize).
     /// </summary>
     public int SampleCount => _values.Count;
 
     /// <summary>
-    /// The sample itself. While the stream is shorter than the reservoir this is
-    /// the whole stream, in fit order; past that it is the reservoir, in slot
-    /// order, which is not the stream's order. The readout returns a copy, so
-    /// later fits cannot change what a caller already read.
+    /// Gets a copy of the sample. While the stream is shorter than the reservoir this is the
+    /// whole stream in fit order; past that it is the reservoir in slot order.
     /// </summary>
     public List<TObs> Sample => new(_values);
 
     /// <summary>
-    /// Advances the stream by one observation. Algorithm R: the first k
-    /// observations take the reservoir's slots in order, and observation n
-    /// afterwards takes a random slot with probability k / n.
+    /// Adds one observation to the stream. The first k observations fill the reservoir, and
+    /// later ones take a random slot with probability k / n.
     /// </summary>
     public override void Fit(TObs value)
     {
@@ -175,11 +131,9 @@ public sealed class ReservoirSample<TObs> : RunningStatisticBase<TObs, Reservoir
 
     /// <inheritdoc/>
     /// <remarks>
-    /// A count is count copies of the value, each at its own position in the
-    /// stream: the route runs count Algorithm R steps, so it ends where the same
-    /// number of single fits does, drawing the same slots from the generator
-    /// state it started from. Later copies can even sit beside earlier ones,
-    /// because a repeated observation is part of the stream several times.
+    /// A count is that many copies of the value, each at its own position in the stream. The
+    /// route runs Algorithm R for each copy, so it ends where the same number of single fits
+    /// does.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">
     /// Thrown when <paramref name="count"/> is negative.
@@ -213,9 +167,8 @@ public sealed class ReservoirSample<TObs> : RunningStatisticBase<TObs, Reservoir
     }
 
     /// <summary>
-    /// Forgets every observation: the sample empties and the count returns to
-    /// zero. The generator keeps its state, so a reservoir refitted after a
-    /// reset continues drawing from where it left off.
+    /// Empties the sample and returns the count to zero. The random generator keeps its
+    /// state, so later fits continue its sequence.
     /// </summary>
     public override void Reset()
     {
@@ -227,34 +180,17 @@ public sealed class ReservoirSample<TObs> : RunningStatisticBase<TObs, Reservoir
     public override ReservoirSample<TObs> CloneEmpty() => new(_sampleSize, _rng);
 
     /// <summary>
-    /// Merges another reservoir into this one, so the sample stands for both
-    /// streams. The two reservoirs must have the same sample size: slots only
-    /// correspond between reservoirs of the same shape.
+    /// Merges another reservoir into this one, so the sample stands for both streams. Both
+    /// reservoirs must have the same sample size.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// Both reservoirs full, the OnlineStats.jl merge: each slot keeps this
-    /// reservoir's item with probability n1 / (n1 + n2), otherwise it takes the
-    /// other reservoir's item from the same slot. An item already in this
-    /// reservoir, there with probability k / n1, then stays with probability
-    /// k / (n1 + n2): uniform over both streams. The merge is order-tolerant —
-    /// both directions draw from the same distribution — but not bitwise
+    /// With both reservoirs full, each slot keeps this reservoir's item in proportion to the
+    /// two observation counts, and otherwise takes the other reservoir's item from that slot.
+    /// The result is uniform over both streams. The merge is order-tolerant but not bitwise
     /// commutative, because each direction spends its own random draws.
-    /// </para>
-    /// <para>
-    /// When one reservoir is still filling, its slots do not cover a full
-    /// reservoir's worth of stream, so the merge draws without replacement from
-    /// the two pools instead, weighting every item by its stream's share of the
-    /// pool (that stream's count divided by its slot count). Every item of a
-    /// pool then enters near-proportionally to that share; the exact k / (n1 + n2)
-    /// marginal above is guaranteed on the slot-wise path only.
-    /// </para>
-    /// <para>
-    /// A weighted fit inside the batch routes reaches this merge through the
-    /// base class fold, so a batch merge spends this reservoir's draws too:
-    /// reproducible batch behavior belongs to a reservoir with its own seeded
-    /// generator nothing else shares.
-    /// </para>
+    ///
+    /// While one reservoir is still filling, the merge draws without replacement from the two
+    /// pools, weighting each item by its stream's share of the pool.
     /// </remarks>
     /// <exception cref="ArgumentException">
     /// Thrown when the other reservoir has a different sample size. This

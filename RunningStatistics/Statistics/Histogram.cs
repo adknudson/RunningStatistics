@@ -7,8 +7,8 @@ using System.Linq;
 namespace RunningStatistics;
 
 /// <summary>
-/// Represents a histogram for running statistics. A set of edges defines the boundaries of the
-/// bins. Each bin has left and right ends that are open or closed.
+/// A histogram over a fixed set of edges. Each bin has left and right ends that may be open
+/// or closed.
 /// </summary>
 public sealed class Histogram : RunningStatisticBase<double, Histogram>, IEnumerable<Histogram.Bin>
 {
@@ -21,7 +21,7 @@ public sealed class Histogram : RunningStatisticBase<double, Histogram>, IEnumer
 
 
     /// <summary>
-    /// Initializes a new instance of the <see cref="Histogram"/> class.
+    /// Creates a histogram over the given edges.
     /// </summary>
     /// <param name="edges">The edges of the histogram bins, in strictly monotonically increasing
     /// order. The constructor rejects NaN edge values. Infinite edge values are fine.</param>
@@ -122,7 +122,8 @@ public sealed class Histogram : RunningStatisticBase<double, Histogram>, IEnumer
     public IEnumerable<double> Edges => _edges;
 
     /// <summary>
-    /// Are the bins closed on the left or the right?
+    /// Gets a value that shows whether the bins are closed on the left (true) or on the right
+    /// (false).
     /// </summary>
     /// <example>
     /// <code>
@@ -133,7 +134,7 @@ public sealed class Histogram : RunningStatisticBase<double, Histogram>, IEnumer
     public bool LeftClosed { get; }
 
     /// <summary>
-    /// Is the bin on the end closed?
+    /// Gets a value that shows whether the outermost bins are closed on the outside.
     /// </summary>
     /// <example>
     /// <code>
@@ -230,15 +231,8 @@ public sealed class Histogram : RunningStatisticBase<double, Histogram>, IEnumer
     }
 
     /// <summary>
-    /// Finds the index of the bin that holds a value the caller has already placed
-    /// strictly inside the outer edges.
-    ///
-    /// The constructor leaves the edges sorted, distinct and free of NaN, so the
-    /// comparisons below are total and a window halving search is well defined. The
-    /// window keeps the invariant that <c>_edges[low]</c> is at or below the value
-    /// while <c>_edges[high]</c> is above it. The checks in <see cref="UncheckedFit(double)" />
-    /// set that window before this method runs, which is also why the value can
-    /// never sit on an outer edge here.
+    /// Finds the index of the bin that holds a value already known to sit strictly inside the
+    /// outer edges.
     /// </summary>
     private int FindBinIndex(double value)
     {
@@ -286,24 +280,19 @@ public sealed class Histogram : RunningStatisticBase<double, Histogram>, IEnumer
     public override Histogram CloneEmpty() => new(_edges, LeftClosed, EndsClosed);
 
     /// <summary>
-    /// Merges another histogram into this histogram.
+    /// Merges another histogram into this one.
     /// </summary>
     /// <param name="histogram">The other histogram to merge in. Its bins must match this
     /// histogram's, in their bounds and their closure flags.</param>
     /// <remarks>
-    /// The merge works only when the two histograms have the same bins: the same number of
-    /// bins, with equal bounds and equal closure flags. The merge then adds the counts of
-    /// the matching bins directly, and the result stays exact.
+    /// The two histograms must have the same bins. The merge then adds the counts of the
+    /// matching bins.
     ///
-    /// When the bins differ, in their edges or in their closure flags, the merge throws and
-    /// leaves this histogram unchanged. This is the EmpiricalCdf policy: an incompatible
-    /// merge is an error, not an approximation. A caller who wants to combine histograms
-    /// with different edges should use <see cref="InexactMerge" /> instead, which approximates
-    /// the source's observations at bin midpoints.
+    /// When the bins differ, the merge throws and leaves this histogram unchanged. Use
+    /// <see cref="InexactMerge" /> to combine histograms with different edges.
     /// </remarks>
     /// <exception cref="ArgumentException">Thrown when the other histogram has bins that
-    /// differ from this histogram's, in their edges or their closure flags. This histogram
-    /// keeps its state when the merge throws.</exception>
+    /// differ from this histogram's. This histogram keeps its state when the merge throws.</exception>
     public override void Merge(Histogram histogram)
     {
         // Check the shapes before touching any state, so a rejected merge leaves
@@ -332,18 +321,15 @@ public sealed class Histogram : RunningStatisticBase<double, Histogram>, IEnumer
     }
 
     /// <summary>
-    /// Merges another histogram into this histogram, approximating the source at bin
-    /// midpoints when the two histograms' bins do not match.
+    /// Merges another histogram into this one, counting the source's bins at their midpoints
+    /// when the two histograms' bins do not match.
     /// </summary>
     /// <remarks>
-    /// Same bins: this method merges exactly like <see cref="Merge" />, adding the
-    /// counts of the matching bins directly.
+    /// Same bins: this method merges exactly like <see cref="Merge" />.
     ///
-    /// Different bins: the method replays each source bin's count at that bin's midpoint.
-    /// The midpoint approximates where the observations inside the source bin actually
-    /// were. A midpoint outside the receiver falls into its out-of-bounds counters. The
-    /// source's out-of-bounds counters fold in directly, so the merged totals and
-    /// counters stay exact. Only the bin membership is approximate.
+    /// Different bins: each source bin's count lands at that bin's midpoint. A midpoint
+    /// outside the receiver falls into its out-of-bounds counters. The totals stay exact;
+    /// only the bin membership is approximate.
     /// </remarks>
     public void InexactMerge(Histogram histogram)
     {
@@ -389,12 +375,12 @@ public sealed class Histogram : RunningStatisticBase<double, Histogram>, IEnumer
 
 
     /// <summary>
-    /// Represents a bin in a histogram.
+    /// A bin in a histogram: its bounds, its closed sides and its count.
     /// </summary>
     public sealed class Bin : IEquatable<Bin>
     {
         /// <summary>
-        /// Initializes a new instance of the <see cref="Bin"/> class.
+        /// Creates a bin with the given bounds and closed sides.
         /// </summary>
         /// <param name="lower">The lower bound of the bin.</param>
         /// <param name="upper">The upper bound of the bin.</param>

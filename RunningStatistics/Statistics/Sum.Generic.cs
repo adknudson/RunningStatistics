@@ -5,7 +5,7 @@ using System.Numerics;
 namespace RunningStatistics;
 
 /// <summary>
-/// Represents a running sum of observations.
+/// A running sum of observations of a generic type.
 /// </summary>
 /// <typeparam name="TObs">The type of the observations. Must implement
 /// <see cref="IAdditionOperators{TObs,TObs,TObs}"/> and <see cref="IAdditiveIdentity{TObs,TObs}"/>.</typeparam>
@@ -19,17 +19,12 @@ public sealed class Sum<TObs> : RunningStatisticBase<TObs, Sum<TObs>>
     
     /// <summary>
     /// A precompiled routine that multiplies an observation by a whole-number count, when the
-    /// observation type supports that multiplication. If the type implements multiplication by
-    /// long, double, decimal or float, the class compiles this delegate once per type
-    /// instantiation. It builds the delegate from an expression tree. The weighted fit uses it
-    /// to fold a count into the running sum in one step. If the type supports none of these
-    /// multiplications, the delegate stays null. The weighted fit then falls back to a doubling
-    /// loop whose work grows with the count's bits.
-    /// <para>
-    /// Note: when the multiplier type is float, the implementation narrows the whole-number count
-    /// to float before the multiplication, which loses precision for counts above roughly 16.7
-    /// million.
-    /// </para>
+    /// observation type supports that multiplication. The weighted fit uses it to fold a count
+    /// into the running sum in one step. When no such multiplication exists, the delegate stays
+    /// null and the weighted fit falls back to a doubling loop.
+    ///
+    /// When the multiplier type is float, the count is narrowed to float before the
+    /// multiplication, which loses precision for counts above roughly 16.7 million.
     /// </summary>
     internal static readonly Func<TObs, long, TObs>? MultiplyDelegate = TryCreateMultiplyDelegate();
 

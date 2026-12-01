@@ -3,7 +3,7 @@
 namespace RunningStatistics;
 
 /// <summary>
-/// Represents a Beta distribution for running statistics.
+/// Tracks successes and failures from a Boolean stream and fits a Beta distribution to them.
 /// </summary>
 public sealed partial class Beta : RunningStatisticBase<bool, Beta>
 {
@@ -11,7 +11,7 @@ public sealed partial class Beta : RunningStatisticBase<bool, Beta>
 
 
     /// <summary>
-    /// Initializes a new instance of the <see cref="Beta"/> class.
+    /// Creates an empty Beta fit.
     /// </summary>
     public Beta()
     {
@@ -114,7 +114,7 @@ public sealed partial class Beta : RunningStatisticBase<bool, Beta>
     }
 
     /// <summary>
-    /// Fits the Beta distribution with specified number of successes and failures.
+    /// Adds the given numbers of successes and failures to the fit.
     /// </summary>
     /// <param name="successes">The number of successes. Must be non-negative.</param>
     /// <param name="failures">The number of failures. Must be non-negative.</param>
