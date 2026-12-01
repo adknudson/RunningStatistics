@@ -434,7 +434,7 @@ public partial class TestEmpiricalCdf
     public void LogNormalSample_CdfAndQuantileMatch()
     {
         const int n = 10_000_000;
-        var dist = new LogNormal(0.0, 0.1);
+        var dist = new MathNet.Numerics.Distributions.LogNormal(0.0, 0.1);
 
         RunningStatistics.EmpiricalCdf cdf = new();
 
