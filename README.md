@@ -28,6 +28,7 @@ Supports .NET 10+. If you need support for an older framework, use version 3 of 
 | Normal        | `double`                                                           | `Mean`, `Variance`, `StandardDeviation`, `Pdf(x)`, `Cdf(x)`, `Quantile(p)`                           |
 | LogNormal     | `double`                                                           | `Mu`, `Sigma`, `Pdf(x)`, `Cdf(x)`, `Quantile(p)`                                                    |
 | Beta          | `bool`                                                             | `Successes`, `Failures`, `Mean`, `Median`, `Mode`, `Variance`, `Pdf(x)`, `Cdf(x)`, `Quantile(p)`     |
+| Gamma         | `double`                                                           | `Mean`, `Alpha`, `Theta`, `Pdf(x)`, `Cdf(x)`, `Quantile(p)`                                         |
 
 Numeric readouts report `NaN` when there are too few observations, instead of throwing; the `TryGet` variants report whether a value exists and return it through an out-parameter. `Histogram` and `EmpiricalCdf` offer `InexactMerge`, an explicit opt-in approximate merge; `Merge` throws `ArgumentException` for incompatible statistics.
 
