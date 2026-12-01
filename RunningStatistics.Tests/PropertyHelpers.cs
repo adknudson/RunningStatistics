@@ -211,6 +211,23 @@ internal static class PropertyHelpers
 
     private static double CompensatedMean(List<double> xs) => CompensatedSum(xs) / xs.Count;
 
+    /// <summary>
+    /// Reference value for a geometric mean readout: the <c>exp</c> of the compensated sum of
+    /// the observations' logarithms divided by their count. The sum of logarithms is a route to
+    /// the answer that shares no running product with any candidate's fold, and this
+    /// reference sums with the magnitude-branched compensation while the production fold uses
+    /// the branch-free two-sum, so agreement means two independent summations reached the same
+    /// answer. An empty stream has no geometric mean and reads NaN; zeros and negatives pass
+    /// through the logarithm and report the same zero or NaN the statistic's readout will.
+    /// </summary>
+    public static double GeometricMeanReference(List<double> xs)
+    {
+        if (xs.Count == 0) return double.NaN;
+        var logs = new List<double>();
+        for (var i = 0; i < xs.Count; i++) logs.Add(Math.Log(xs[i]));
+        return Math.Exp(CompensatedSum(logs) / xs.Count);
+    }
+
     // ---- Tolerant comparison helpers ----
 
     /// <summary>
