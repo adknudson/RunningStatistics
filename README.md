@@ -15,6 +15,7 @@ Supports .NET 10+. If you need support for an older framework, use version 3 of 
 | Statistic     | Fits                                                               | Reads out                                                                                            |
 |:--------------|:-------------------------------------------------------------------|:-----------------------------------------------------------------------------------------------------|
 | Mean          | `double`                                                           | `Value`                                                                                              |
+| GeometricMean | `double`                                                           | `Value`                                                                                              |
 | Sum           | `double`                                                           | `Value`, `Mean`                                                                                      |
 | Sum\<T\>      | any type implementing `IAdditionOperators` and `IAdditiveIdentity` | `Value`; `Mean` for any type implementing `INumberBase`                                              |
 | Variance      | `double`                                                           | `Value`, `Mean`, `StandardDeviation`                                                                 |
