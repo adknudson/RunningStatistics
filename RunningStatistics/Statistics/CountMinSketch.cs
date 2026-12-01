@@ -12,13 +12,14 @@ namespace RunningStatistics;
 /// the width is large enough for the stream.
 /// </para>
 /// <para>
-/// The layout is the count-min sketch of Morris, Singh, Morrison and Ngo.
-/// <see href="https://dl.acm.org/doi/10.1145/1116414">"Count-min sketch for frequency
-/// estimation"</see>. Each family hashes the observation to one of its w counters and
-/// raises it. The readout takes the minimum over the k families: a heavy item can be
-/// inflated by at most the collisions inside one family, and the minimum keeps the
-/// least inflated family. This mirrors the <c>CountMinSketch</c> in OnlineStats.jl,
-/// which fits every family per observation and reads the minimum back.
+/// The layout is the count-min sketch of Cormode and Muthukrishnan.
+/// <see href="https://doi.org/10.1016/j.jalgor.2003.12.001">"An improved data stream
+/// summary: the count-min sketch and its applications"</see>. Each family hashes the
+/// observation to one of its w counters and raises it. The readout takes the minimum
+/// over the k families: a heavy item can be inflated by at most the collisions inside
+/// one family, and the minimum keeps the least inflated family. This mirrors the
+/// <c>CountMinSketch</c> in OnlineStats.jl, which fits every family per observation and
+/// reads the minimum back.
 /// </para>
 /// <para>
 /// The guarantee has two halves. The bound one way is unconditional: every observation
