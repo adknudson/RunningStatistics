@@ -233,6 +233,15 @@ public partial class TestGeometricMean
         empty.Merge(filled2);
         Assert.Equal(4, empty.Nobs);
         Assert.Equal(filled2.Value, empty.Value);
+
+        // A zero-count unchecked fit is a no-op even when the value is zero: the
+        // logarithm is never taken, so the state keeps its readout.
+        var zeroCount = new RunningStatistics.GeometricMean();
+        zeroCount.Fit(2.5);
+        var beforeZeroCount = zeroCount.Value;
+        zeroCount.UncheckedFit(0.0, 0);
+        Assert.Equal(1, zeroCount.Nobs);
+        Assert.Equal(beforeZeroCount, zeroCount.Value);
     }
 
     [Fact]

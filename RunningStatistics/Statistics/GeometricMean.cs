@@ -78,6 +78,9 @@ public sealed class GeometricMean : RunningStatisticBase<double, GeometricMean>
     /// <inheritdoc/>
     public override void UncheckedFit(double value, long count)
     {
+        // A zero count is no observation, so the logarithm is not taken. Without this
+        // guard a zero value would fold 0 * log(0), which is NaN, into the state.
+        if (count == 0) return;
         checked { _nobs += count; }
         Accumulate(Math.Log(value) * count);
     }
