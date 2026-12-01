@@ -717,4 +717,37 @@ public partial class TestExpandingHistogram
             Assert.True(reverseEdges[i] - reverseEdges[i - 1] == foreign.Width, "reverse merged grid lost uniform spacing");
         }
     }
+
+    [Fact]
+    public void Gate_ExpandingHistogram_InexactMergeRejectedByCapKeepsState()
+    {
+        // A source grid too far away for this histogram's cap: the replay must refuse
+        // and leave the receiver exactly as it was, counts, edges and count included.
+        var home = new RunningStatistics.ExpandingHistogram([0.0, 1.0, 2.0], 10);
+        home.Fit(0.5);
+        home.Fit(1.5);
+        var homeCounts = CountsOf(home);
+        var homeEdges = EdgesOf(home);
+
+        var foreign = new RunningStatistics.ExpandingHistogram([10.0, 11.0, 12.0]);
+        foreign.Fit(10.5);
+        foreign.Fit(11.5);
+
+        var receiver = home.Clone();
+        Assert.Throws<ArgumentException>(() => receiver.InexactMerge(foreign));
+        Assert.True(receiver.Nobs == home.Nobs, "the rejected replay changed the count");
+        Assert.True(CountsOf(receiver).SequenceEqual(homeCounts), "the rejected replay touched the counts");
+        Assert.True(EdgesOf(receiver).SequenceEqual(homeEdges), "the rejected replay touched the grid");
+
+        // The same refusal answers when the midpoint is so far out that the index
+        // itself is refused before the span is compared.
+        var veryFar = new RunningStatistics.ExpandingHistogram([1_000_000.0, 1_000_001.0, 1_000_002.0]);
+        veryFar.Fit(1_000_000.5);
+
+        receiver = home.Clone();
+        Assert.Throws<ArgumentException>(() => receiver.InexactMerge(veryFar));
+        Assert.True(receiver.Nobs == home.Nobs, "the far rejected replay changed the count");
+        Assert.True(CountsOf(receiver).SequenceEqual(homeCounts), "the far rejected replay touched the counts");
+        Assert.True(EdgesOf(receiver).SequenceEqual(homeEdges), "the far rejected replay touched the grid");
+    }
 }

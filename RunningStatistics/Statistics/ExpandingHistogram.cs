@@ -293,17 +293,20 @@ public sealed class ExpandingHistogram : RunningStatisticBase<double, ExpandingH
     /// <inheritdoc/>
     public override void UncheckedFit(double value, long count)
     {
+        // A zero count is no observation: without this guard the resolve below would
+        // grow the grid for a value that fits nothing.
+        if (count == 0) return;
+
         var cell = ResolveCell(value);
         _counts[cell - _firstIndex] += count;
         checked { _nobs += count; }
     }
 
     /// <summary>
-    /// Finds the grid index of the cell holding the value, growing the live run of
-    /// cells when the value falls outside it. The run is contiguous, so growing means
-    /// adding whole cells on one side.
+    /// Finds the grid index of the cell holding the value without changing the live run.
+    /// The caller grows the run, or rejects the value, from the index this returns.
     /// </summary>
-    private long ResolveCell(double value)
+    private long CellIndex(double value)
     {
         // The grid index of the value. One division rounding can put a value one cell
         // off a grid boundary, so the two snaps below compare against the cell edges
@@ -336,6 +339,17 @@ public sealed class ExpandingHistogram : RunningStatisticBase<double, ExpandingH
 
         while (EdgeAt(k) > value) k--;
         while (EdgeAt(k + 1) <= value) k++;
+        return k;
+    }
+
+    /// <summary>
+    /// Finds the grid index of the cell holding the value, growing the live run of
+    /// cells when the value falls outside it. The run is contiguous, so growing means
+    /// adding whole cells on one side.
+    /// </summary>
+    private long ResolveCell(double value)
+    {
+        var k = CellIndex(value);
 
         if (k >= _firstIndex && k < _firstIndex + _numBins) return k;
 
@@ -505,36 +519,44 @@ public sealed class ExpandingHistogram : RunningStatisticBase<double, ExpandingH
             return;
         }
 
-        // The all-or-nothing promise: prove the replay's union span fits under the cap
-        // before replaying, so a rejected approximation never leaves a partial grid.
-        // Midpoints land at most one cell outside the source's own range, so bounding
-        // the union of the two live ranges bounds the replay. That bound is loose for
-        // a wider source grid — its midpoints land inside its own cells — and refusing
-        // a replay the loose bound cannot fit keeps the guard conservative and honest.
-        var first = Math.Min(_firstIndex, expandingHistogram._firstIndex);
-        var last = Math.Max(_firstIndex + _numBins - 1, expandingHistogram._firstIndex + expandingHistogram._numBins - 1);
-        if (last - first + 1 > _maxBins)
+        // The all-or-nothing promise: resolve every non-empty source cell's midpoint
+        // on this grid before touching any state, so a replay that cannot fit the cap
+        // throws with this histogram exactly as it was. The indices are kept, and the
+        // commit below uses them, so no midpoint is resolved twice.
+        var cells = new long[expandingHistogram._numBins];
+        var first = _firstIndex;
+        var last = _firstIndex + _numBins - 1;
+        for (var j = 0; j < expandingHistogram._numBins; j++)
+        {
+            if (expandingHistogram._counts[j] == 0) continue;
+
+            // The midpoint of the source's cell j: its lower edge plus half the
+            // source's width, the place the source believed that cell's mass sat.
+            var lower = expandingHistogram._origin +
+                        (double)(expandingHistogram._firstIndex + j) * expandingHistogram._width;
+            var cell = CellIndex(lower + expandingHistogram._width / 2.0);
+            cells[j] = cell;
+            first = Math.Min(first, cell);
+            last = Math.Max(last, cell);
+        }
+
+        var required = last - first + 1;
+        if (required > _maxBins)
         {
             throw new ArgumentException(
-                $"Even the approximate merge would need {last - first + 1} bins, past the cap of {_maxBins}.",
+                $"Even the approximate merge would need {required} bins, past the cap of {_maxBins}.",
                 nameof(expandingHistogram));
         }
 
+        // Grow first, then take the count: a failed allocation leaves the count alone.
+        GrowTo(first, last);
         checked { _nobs += expandingHistogram._nobs; }
 
         for (var j = 0; j < expandingHistogram._numBins; j++)
         {
             var n = expandingHistogram._counts[j];
             if (n == 0) continue;
-
-            // The midpoint of the source's cell k: its lower edge plus half the
-            // source's width, the place the source believed that cell's mass sat.
-            var lower = expandingHistogram._origin +
-                        (double)(expandingHistogram._firstIndex + j) * expandingHistogram._width;
-            var midpoint = lower + expandingHistogram._width / 2.0;
-
-            var cell = ResolveCell(midpoint);
-            _counts[cell - _firstIndex] += n;
+            _counts[cells[j] - _firstIndex] += n;
         }
     }
 
