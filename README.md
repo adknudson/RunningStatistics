@@ -10,6 +10,11 @@ dotnet add package RunningStatistics
 
 Supports .NET 10+. If you need support for an older framework, use version 3 of the library.
 
+Version 4 is a breaking-change release. Readouts moved from extension methods onto the statistics
+themselves, every `Fit` gained an `UncheckedFit` twin, numeric readouts of too-few observations now
+report `NaN`, and `ToString` output changed for several statistics. Code upgraded from 3.x must be
+updated for those changes; the full list ships in the release notes on [NuGet](https://www.nuget.org/packages/RunningStatistics/).
+
 ## Statistics
 
 | Statistic     | Fits                                                               | Reads out                                                                                            |
@@ -40,7 +45,7 @@ Supports .NET 10+. If you need support for an older framework, use version 3 of 
 
 Numeric readouts report `NaN` when there are too few observations, instead of throwing; 
 the `TryGet` variants report whether a value exists and return it through an out-parameter.
-`Histogram`, `ExpandingHistogram`, `BoundingHistogram`, `EmpiricalCdf`, `ExponentiallyWeightedMean`
+`Histogram`, `ExpandingHistogram`, `BoundedHistogram`, `EmpiricalCdf`, `ExponentiallyWeightedMean`
 and `WeightedMovingAverage` offer `InexactMerge`, an explicit opt-in approximate merge; 
 `Merge` throws `ArgumentException` for incompatible statistics.
 
