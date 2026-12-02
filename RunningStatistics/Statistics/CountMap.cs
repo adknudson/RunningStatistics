@@ -510,5 +510,5 @@ public sealed class CountMap<TObs> : RunningStatisticBase<TObs, CountMap<TObs>>,
 
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 
-    public override string ToString() => base.ToString() + $" | {Count:N0} unique observations";
+    public override string ToString() => base.ToString() + $" | UniqueObs={UniqueObs:N0}";
 }

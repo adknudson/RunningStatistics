@@ -283,7 +283,7 @@ public sealed class CountMinSketch<TObs> : RunningStatisticBase<TObs, CountMinSk
         }
     }
 
-    public override string ToString() => base.ToString() + $" | k={_numHash} w={_width}";
+    public override string ToString() => base.ToString() + $" | NumHash={NumHash}, Width={Width}";
 
     /// <summary>
     /// Hashes one observation and raises its counter in every family by the count.

@@ -190,5 +190,5 @@ public sealed class Cauchy : RunningStatisticBase<double, Cauchy>
         return location + scale * Math.Tan(Math.PI * (p - 0.5));
     }
 
-    public override string ToString() => base.ToString() + $" | NumBins={NumBins}, x₀={Location}, γ={Scale}";
+    public override string ToString() => base.ToString() + $" | x₀={Location}, γ={Scale}";
 }
