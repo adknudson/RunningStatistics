@@ -271,5 +271,5 @@ public sealed class ReservoirSample<TObs> : RunningStatisticBase<TObs, Reservoir
         }
     }
 
-    public override string ToString() => base.ToString() + $" | k={SampleSize}, sample={SampleCount}";
+    public override string ToString() => base.ToString() + $" | SampleSize={SampleSize}, SampleCount={SampleCount}";
 }

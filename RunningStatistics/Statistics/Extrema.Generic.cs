@@ -246,6 +246,7 @@ public sealed class Extrema<TObs> : RunningStatisticBase<TObs, Extrema<TObs>>
 
     public override string ToString()
     {
+        // We use the private _min and _max, which can be null. It should be better to show null than nothing at all.
         return base.ToString() + $" | Min={_min} (n={MinCount:N0}), Max={_max} (n={MaxCount:N0})";
     }
 }
