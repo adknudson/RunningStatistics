@@ -95,9 +95,9 @@ public partial class TestEmpiricalCdf
     // observations. For the empirical cumulative distribution the parameter is the
     // batch size. Merging refuses a pair whose batch sizes differ. The usual
     // pattern of accumulating into a clone therefore only works if the clone
-    // carries that size along. The batch size is private, so this fact checks the
-    // text form of the statistic. A successful merge stands as proof that the
-    // size was carried.
+    // carries that size along. NumBins states the size directly, so the fact
+    // reads it out, and a successful merge stands as proof that the size was
+    // carried.
     [Fact]
     public void CloneEmpty_PreservesNumBinsMergeRoundTrip()
     {
@@ -112,7 +112,7 @@ public partial class TestEmpiricalCdf
 
         var clone = cdf.CloneEmpty();
         Assert.Equal(0, clone.Nobs);
-        Assert.Matches("NumBins=37,", clone.ToString());
+        Assert.Equal(37, clone.NumBins);
 
         // merging into the configuration-carrying empty clone must not throw (batch sizes
         // still match) and must reproduce the source's readouts
@@ -149,7 +149,7 @@ public partial class TestEmpiricalCdf
         Assert.Equal(1000, reset.Nobs);
         reset.Reset();
         Assert.Equal(0, reset.Nobs);
-        Assert.Matches("NumBins=20,", reset.ToString());
+        Assert.Equal(20, reset.NumBins);
 
         foreach (var v in values)
         {

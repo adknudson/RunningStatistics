@@ -506,7 +506,7 @@ public partial class TestCauchy
         Assert.Equal(1000, reset.Nobs);
         reset.Reset();
         Assert.Equal(0, reset.Nobs);
-        Assert.Matches("NumBins=20,", reset.ToString());
+        Assert.Equal(20, reset.NumBins);
 
         foreach (var v in values)
         {
@@ -567,7 +567,7 @@ public partial class TestCauchy
 
         var emptied = stat.CloneEmpty();
         Assert.Equal(0, emptied.Nobs);
-        Assert.Matches("NumBins=37,", emptied.ToString());
+        Assert.Equal(37, emptied.NumBins);
         emptied.Merge(stat);
         Assert.Equal(111, emptied.Nobs);
         Assert.Equal(stat.Location, emptied.Location);
