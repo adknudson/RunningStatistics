@@ -422,6 +422,90 @@ public partial class TestBoundedHistogram
     }
 
     [Fact]
+    public void Gate_BoundedHistogram_BatchFitAtCapFollowsSingleFitRule()
+    {
+        // A receiver already at its cap must accept a batch the same way it accepts
+        // single fits: insert each value and merge the closest pair when the cap is
+        // crossed, instead of rejecting the whole batch through Merge.
+        var valueHistogram = new RunningStatistics.BoundedHistogram(2);
+        valueHistogram.Fit(0.0);
+        valueHistogram.Fit(1.0);
+        Assert.True(2 == valueHistogram.NumBins, "precondition: value receiver at cap");
+
+        valueHistogram.Fit(new[] { 2.0 });
+        Assert.True(2 == valueHistogram.NumBins, "value batch crossed the cap");
+        Assert.True(3 == valueHistogram.Nobs, "value batch lost observations");
+        Assert.True(valueHistogram.Nobs == CountSum(valueHistogram), "value batch mass identity");
+
+        var valueLoop = new RunningStatistics.BoundedHistogram(2);
+        valueLoop.Fit(0.0);
+        valueLoop.Fit(1.0);
+        valueLoop.Fit(2.0);
+        Assert.True(CentersOf(valueHistogram).SequenceEqual(CentersOf(valueLoop)),
+                    "value batch centers differ from single fits");
+        Assert.True(CountsOf(valueHistogram).SequenceEqual(CountsOf(valueLoop)),
+                    "value batch counts differ from single fits");
+
+        var pairHistogram = new RunningStatistics.BoundedHistogram(2);
+        pairHistogram.Fit(0.0);
+        pairHistogram.Fit(1.0);
+        Assert.True(2 == pairHistogram.NumBins, "precondition: pair receiver at cap");
+
+        pairHistogram.Fit(new[] { new KeyValuePair<double, long>(2.0, 1L) });
+        Assert.True(2 == pairHistogram.NumBins, "pair batch crossed the cap");
+        Assert.True(3 == pairHistogram.Nobs, "pair batch lost observations");
+        Assert.True(pairHistogram.Nobs == CountSum(pairHistogram), "pair batch mass identity");
+        Assert.True(CentersOf(pairHistogram).SequenceEqual(CentersOf(valueLoop)),
+                    "pair batch centers differ from single fits");
+        Assert.True(CountsOf(pairHistogram).SequenceEqual(CountsOf(valueLoop)),
+                    "pair batch counts differ from single fits");
+
+        // A longer batch past the cap follows the same insert-and-merge path as
+        // single fits.
+        var xs = PropertyHelpers.UniformUnit(60, 4721);
+        var loop = new RunningStatistics.BoundedHistogram(7);
+        var atCap = new RunningStatistics.BoundedHistogram(7);
+        foreach (var x in xs)
+        {
+            loop.Fit(x);
+            if (atCap.Nobs < 10) atCap.Fit(x);
+        }
+        atCap.Fit(xs.Skip(10));
+        Assert.True(CentersOf(atCap).SequenceEqual(CentersOf(loop)), "long batch centers differ from the loop");
+        Assert.True(CountsOf(atCap).SequenceEqual(CountsOf(loop)), "long batch counts differ from the loop");
+    }
+
+    [Fact]
+    public void Gate_BoundedHistogram_BatchFitValidationIsAllOrNothing()
+    {
+        var histogram = new RunningStatistics.BoundedHistogram(2);
+        histogram.Fit(0.0);
+        histogram.Fit(1.0);
+        var beforeCenters = CentersOf(histogram);
+        var beforeCounts = CountsOf(histogram);
+        var beforeNobs = histogram.Nobs;
+
+        Assert.Throws<ArgumentNullException>(() => histogram.Fit((IEnumerable<double>)null));
+        Assert.Throws<ArgumentNullException>(() => histogram.Fit((IEnumerable<KeyValuePair<double, long>>)null));
+        Assert.Throws<ArgumentException>(() => histogram.Fit(new[] { 2.0, double.NaN }));
+        Assert.Throws<ArgumentException>(() => histogram.Fit(new[] { 2.0, double.PositiveInfinity }));
+        Assert.Throws<ArgumentException>(() => histogram.Fit(new[]
+        {
+            new KeyValuePair<double, long>(2.0, 1L),
+            new KeyValuePair<double, long>(double.NaN, 1L)
+        }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => histogram.Fit(new[]
+        {
+            new KeyValuePair<double, long>(2.0, 1L),
+            new KeyValuePair<double, long>(3.0, -1L)
+        }));
+
+        Assert.True(CentersOf(histogram).SequenceEqual(beforeCenters), "rejected batch touched the centers");
+        Assert.True(CountsOf(histogram).SequenceEqual(beforeCounts), "rejected batch touched the counts");
+        Assert.True(histogram.Nobs == beforeNobs, "rejected batch touched the count");
+    }
+
+    [Fact]
     public void Gate_BoundedHistogram_MergeRejectsUnfitClaimsWithoutLeak()
     {
         var cap = 50;
