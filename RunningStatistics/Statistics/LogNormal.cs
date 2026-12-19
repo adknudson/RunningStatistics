@@ -263,6 +263,8 @@ public sealed class LogNormal : RunningStatisticBase<double, LogNormal>
     /// </summary>
     /// <remarks>
     /// The median is <c>exp(Mu)</c>. The endpoints read zero and positive infinity.
+    /// When the spread is zero, quantiles between the endpoints read <c>exp(Mu)</c>,
+    /// while the endpoints keep the same zero and positive-infinity values.
     /// </remarks>
     /// <param name="p">The probability to compute the quantile for.</param>
     /// <returns>The quantile value.</returns>
@@ -271,7 +273,16 @@ public sealed class LogNormal : RunningStatisticBase<double, LogNormal>
     public double Quantile(double p)
     {
         Require.ValidProbability(p);
-        return Math.Exp(Mu - Sigma * Constants.Sqrt2 * SpecialFunctions.ErfcInv(2.0 * p));
+
+        var sd = Sigma;
+        if (sd == 0.0)
+        {
+            if (p == 0.0) return 0.0;
+            if (p == 1.0) return double.PositiveInfinity;
+            return Math.Exp(Mu);
+        }
+
+        return Math.Exp(Mu - sd * Constants.Sqrt2 * SpecialFunctions.ErfcInv(2.0 * p));
     }
 
     public override string ToString() => base.ToString() + $" | μ={Mu}, σ={Sigma}";

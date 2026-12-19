@@ -381,6 +381,44 @@ public partial class TestLogNormal
     }
 
     [Fact]
+    public void Quantile_ConstantPositiveStream_EndpointsAndInterior()
+    {
+        foreach (var value in new[] { 2.0, 0.5, 1e300 })
+        {
+            var loop = new RunningStatistics.LogNormal();
+            loop.Fit(value);
+            loop.Fit(value);
+
+            var batch = new RunningStatistics.LogNormal();
+            batch.Fit(new[] { value, value });
+
+            var weighted = new RunningStatistics.LogNormal();
+            weighted.Fit(value, 2);
+
+            foreach (var logNormal in new[] { loop, batch, weighted })
+            {
+                Assert.Equal(0.0, logNormal.Quantile(0.0));
+                Assert.Equal(Math.Exp(logNormal.Mu), logNormal.Quantile(0.25));
+                Assert.Equal(Math.Exp(logNormal.Mu), logNormal.Quantile(0.5));
+                Assert.Equal(Math.Exp(logNormal.Mu), logNormal.Quantile(0.75));
+                Assert.True(double.IsPositiveInfinity(logNormal.Quantile(1.0)),
+                            "the quantile at one reads the far edge of the support");
+            }
+        }
+
+        var empty = new RunningStatistics.LogNormal();
+        Assert.Equal(double.NaN, empty.Quantile(0.0));
+        Assert.Equal(double.NaN, empty.Quantile(0.5));
+        Assert.Equal(double.NaN, empty.Quantile(1.0));
+
+        var single = new RunningStatistics.LogNormal();
+        single.Fit(2.0);
+        Assert.Equal(double.NaN, single.Quantile(0.0));
+        Assert.Equal(double.NaN, single.Quantile(0.5));
+        Assert.Equal(double.NaN, single.Quantile(1.0));
+    }
+
+    [Fact]
     public void Gate_LogNormal_WeightedEqualsLoop()
     {
         // Fit(value, count) must read the same parameters as count single fits of that value,
