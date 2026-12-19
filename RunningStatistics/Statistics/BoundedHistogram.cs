@@ -105,6 +105,65 @@ public sealed class BoundedHistogram : RunningStatisticBase<double, BoundedHisto
         UncheckedFit(value, 1);
     }
 
+    /// <summary>
+    /// Fits every observation in a batch, applying the cap rule as each observation
+    /// arrives. The whole batch is validated before any observation changes this
+    /// histogram, so an invalid observation leaves the state exactly as it was.
+    /// </summary>
+    /// <param name="values">The observations to fit.</param>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="values"/> is
+    /// null.</exception>
+    /// <exception cref="ArgumentException">Thrown when one of the observations is NaN or
+    /// infinity.</exception>
+    public override void Fit(IEnumerable<double> values)
+    {
+        Require.NotNull(values, nameof(values));
+
+        // Materialize once so a one-shot iterable can be validated in full before the
+        // receiver changes.
+        var batch = new List<double>(values);
+        foreach (var value in batch)
+        {
+            Require.Finite(value);
+        }
+
+        foreach (var value in batch)
+        {
+            UncheckedFit(value);
+        }
+    }
+
+    /// <summary>
+    /// Fits every weighted observation in a batch, applying the cap rule as each pair
+    /// arrives. The whole batch is validated before any pair changes this histogram,
+    /// so an invalid pair leaves the state exactly as it was.
+    /// </summary>
+    /// <param name="keyValuePairs">The observation and count pairs to fit.</param>
+    /// <exception cref="ArgumentNullException">Thrown when
+    /// <paramref name="keyValuePairs"/> is null.</exception>
+    /// <exception cref="ArgumentException">Thrown when one of the observations is NaN or
+    /// infinity.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when one of the counts is
+    /// negative.</exception>
+    public override void Fit(IEnumerable<KeyValuePair<double, long>> keyValuePairs)
+    {
+        Require.NotNull(keyValuePairs, nameof(keyValuePairs));
+
+        // Materialize once so a one-shot iterable can be validated in full before the
+        // receiver changes.
+        var batch = new List<KeyValuePair<double, long>>(keyValuePairs);
+        foreach (var (value, count) in batch)
+        {
+            Require.Finite(value);
+            Require.NonNegative(count);
+        }
+
+        foreach (var (value, count) in batch)
+        {
+            UncheckedFit(value, count);
+        }
+    }
+
     /// <inheritdoc/>
     public override void UncheckedFit(double value)
     {
