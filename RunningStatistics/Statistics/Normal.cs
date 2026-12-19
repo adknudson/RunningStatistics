@@ -223,6 +223,12 @@ public sealed class Normal : RunningStatisticBase<double, Normal>
     /// <summary>
     /// Computes the quantile function for a given probability.
     /// </summary>
+    /// <remarks>
+    /// When the standard deviation is zero, the distribution is a point mass at
+    /// <see cref="Mean"/>. Quantiles between the endpoints return the mean, while the
+    /// endpoints return negative and positive infinity, matching the convention of
+    /// Distributions.jl and R.
+    /// </remarks>
     /// <param name="p">The probability to compute the quantile for.</param>
     /// <returns>The quantile value.</returns>
     /// <exception cref="ArgumentOutOfRangeException">If <paramref name="p"/> is not
@@ -230,7 +236,16 @@ public sealed class Normal : RunningStatisticBase<double, Normal>
     public double Quantile(double p)
     {
         Require.ValidProbability(p);
-        return Mean - StandardDeviation * Constants.Sqrt2 * SpecialFunctions.ErfcInv(2.0 * p);
+
+        var sd = StandardDeviation;
+        if (sd == 0.0)
+        {
+            if (p == 0.0) return double.NegativeInfinity;
+            if (p == 1.0) return double.PositiveInfinity;
+            return Mean;
+        }
+
+        return Mean - sd * Constants.Sqrt2 * SpecialFunctions.ErfcInv(2.0 * p);
     }
 
     public override string ToString() => base.ToString() + $" | μ={Mean}, σ²={Variance}";

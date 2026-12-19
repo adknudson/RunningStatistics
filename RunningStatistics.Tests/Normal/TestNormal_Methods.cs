@@ -132,6 +132,50 @@ public partial class TestNormal
         Utils.AssertIsApproximate(dist.InverseCumulativeDistribution(0.95), norm.Quantile(0.95), tol);
         Utils.AssertIsApproximate(dist.InverseCumulativeDistribution(0.99), norm.Quantile(0.99), tol);
     }
+
+    [Fact]
+    public void Quantile_ConstantStream_EndpointsAndInterior()
+    {
+        foreach (var value in new[] { 2.0, -3.25, 1e12 })
+        {
+            var loop = new RunningStatistics.Normal();
+            loop.Fit(value);
+            loop.Fit(value);
+
+            var batch = new RunningStatistics.Normal();
+            batch.Fit(new[] { value, value });
+
+            var weighted = new RunningStatistics.Normal();
+            weighted.Fit(value, 2);
+
+            foreach (var normal in new[] { loop, batch, weighted })
+            {
+                Assert.Equal(0.0, normal.StandardDeviation);
+                Assert.Equal(double.NegativeInfinity, normal.Quantile(0.0));
+                Assert.Equal(value, normal.Quantile(0.25));
+                Assert.Equal(value, normal.Quantile(0.5));
+                Assert.Equal(value, normal.Quantile(0.75));
+                Assert.Equal(double.PositiveInfinity, normal.Quantile(1.0));
+            }
+        }
+
+        var empty = new RunningStatistics.Normal();
+        Assert.Equal(double.NaN, empty.Quantile(0.0));
+        Assert.Equal(double.NaN, empty.Quantile(0.5));
+        Assert.Equal(double.NaN, empty.Quantile(1.0));
+
+        var single = new RunningStatistics.Normal();
+        single.Fit(2.0);
+        Assert.Equal(double.NaN, single.Quantile(0.0));
+        Assert.Equal(double.NaN, single.Quantile(0.5));
+        Assert.Equal(double.NaN, single.Quantile(1.0));
+
+        var constant = new RunningStatistics.Normal();
+        constant.Fit(2.0);
+        constant.Fit(2.0);
+        Assert.Throws<ArgumentOutOfRangeException>(() => constant.Quantile(-0.1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => constant.Quantile(1.1));
+    }
     
     // --------------------------------------------------------------------
     // The facts below pin the degenerate-spread behavior of Normal as the current code
