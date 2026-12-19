@@ -105,12 +105,7 @@ public sealed class BoundedHistogram : RunningStatisticBase<double, BoundedHisto
         UncheckedFit(value, 1);
     }
 
-    /// <summary>
-    /// Fits every observation in a batch, applying the cap rule as each observation
-    /// arrives. The whole batch is validated before any observation changes this
-    /// histogram, so an invalid observation leaves the state exactly as it was.
-    /// </summary>
-    /// <param name="values">The observations to fit.</param>
+    /// <inheritdoc/>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="values"/> is
     /// null.</exception>
     /// <exception cref="ArgumentException">Thrown when one of the observations is NaN or
@@ -133,12 +128,7 @@ public sealed class BoundedHistogram : RunningStatisticBase<double, BoundedHisto
         }
     }
 
-    /// <summary>
-    /// Fits every weighted observation in a batch, applying the cap rule as each pair
-    /// arrives. The whole batch is validated before any pair changes this histogram,
-    /// so an invalid pair leaves the state exactly as it was.
-    /// </summary>
-    /// <param name="keyValuePairs">The observation and count pairs to fit.</param>
+    /// <inheritdoc/>
     /// <exception cref="ArgumentNullException">Thrown when
     /// <paramref name="keyValuePairs"/> is null.</exception>
     /// <exception cref="ArgumentException">Thrown when one of the observations is NaN or
