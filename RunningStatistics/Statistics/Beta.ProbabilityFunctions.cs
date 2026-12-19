@@ -137,10 +137,17 @@ public sealed partial class Beta
     
     /// <summary>
     /// Gets the value below which the given fraction of the fitted Beta distribution lies.
+    /// Returns <see cref="double.NaN"/> when both the success and failure counts are zero,
+    /// because the quantile is undefined then.
     /// </summary>
     public double Quantile(double p)
     {
         Require.ValidProbability(p);
+        if (Successes == 0 && Failures == 0)
+        {
+            return double.NaN;
+        }
+
         return BetaInvCdf(Successes, Failures, p);
     }
     
