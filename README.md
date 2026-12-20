@@ -10,10 +10,11 @@ dotnet add package RunningStatistics
 
 Supports .NET 10+. If you need support for an older framework, use version 3 of the library.
 
-Version 4 is a breaking-change release. Readouts moved from extension methods onto the statistics
-themselves, every `Fit` gained an `UncheckedFit` twin, numeric readouts of too-few observations now
-report `NaN`, and `ToString` output changed for several statistics. Code upgraded from 3.x must be
-updated for those changes; the full list ships in the release notes on [NuGet](https://www.nuget.org/packages/RunningStatistics/).
+Version 4 is a breaking-change release. Several readouts moved from extension methods onto the
+statistics themselves, while generic readouts became generic extensions, every `Fit` gained an
+`UncheckedFit` twin, some numeric readouts of too-few observations now report `NaN` instead of
+throwing, and `ToString` output changed for some statistics. Code upgraded from 3.x must be updated
+for those changes; the full list ships in the release notes on [NuGet](https://www.nuget.org/packages/RunningStatistics/).
 
 ## Statistics
 
