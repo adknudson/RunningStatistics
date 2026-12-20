@@ -230,8 +230,10 @@ public sealed class EmpiricalCdf : RunningStatisticBase<double, EmpiricalCdf>
         // are stale, and they hold zeros until the first flush. This object
         // must instead replay observations still sitting in that buffer, rather
         // than represent them through those slots.
-        var otherPartial = empiricalCdf.Nobs % NumBins;
-        var thisFlushed = Nobs - Nobs % NumBins;
+        // The buffer cursor gives the unflushed count. An earlier mismatched-bin
+        // InexactMerge can leave the cursor different from Nobs % NumBins.
+        var otherPartial = empiricalCdf._windowPos;
+        var thisFlushed = Nobs - _windowPos;
         var otherFlushed = empiricalCdf.Nobs - otherPartial;
 
         var flushedTotal = thisFlushed + otherFlushed;
@@ -308,9 +310,11 @@ public sealed class EmpiricalCdf : RunningStatisticBase<double, EmpiricalCdf>
         // weight in this blend. Each side's slots past its own flushed region are stale,
         // and they hold zeros until that side's first flush, so both flush counts must be
         // read before anything here mutates this object or its extrema. This object's
-        // flushed region runs on its own bin count, the other's on the other's.
-        var otherPartial = empiricalCdf.Nobs % empiricalCdf.NumBins;
-        var thisFlushed = Nobs - Nobs % NumBins;
+        // flushed region runs on its own bin count, the other's on the other's. Each
+        // buffer cursor gives the unflushed count, because an earlier mismatched-bin
+        // InexactMerge can leave the cursor different from Nobs % NumBins.
+        var otherPartial = empiricalCdf._windowPos;
+        var thisFlushed = Nobs - _windowPos;
         var otherFlushed = empiricalCdf.Nobs - otherPartial;
 
         // A side with no flushed observation contributes no curve at all, so a pair that

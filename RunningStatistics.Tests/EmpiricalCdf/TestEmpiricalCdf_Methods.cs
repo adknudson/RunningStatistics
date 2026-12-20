@@ -1332,6 +1332,77 @@ public partial class TestEmpiricalCdf
                     PropertyHelpers.Describe("the replayed cursor must let five fits close the window", before, after));
     }
 
+    // An object produced by a mismatched-bin InexactMerge can have a cursor that differs
+    // from Nobs % NumBins. When that object is later the source of a Merge, its tail
+    // length must come from its cursor, not from Nobs % NumBins. Here an empty 10-bin
+    // receiver copies the merged stat, then both fit five more values. They must close
+    // the same window and read the same median.
+    [Fact]
+    public void InexactMerge_ResultAsSourceKeepsItsTail()
+    {
+        RunningStatistics.EmpiricalCdf a = new(10);
+        for (var v = 1; v <= 13; v++)
+        {
+            a.Fit(v);
+        }
+
+        RunningStatistics.EmpiricalCdf b = new(6);
+        for (var v = 101; v <= 120; v++)
+        {
+            b.Fit(v);
+        }
+
+        a.InexactMerge(b);
+
+        RunningStatistics.EmpiricalCdf copy = new(10);
+        copy.Merge(a);
+        Assert.Equal(33, copy.Nobs);
+
+        for (var v = 1001; v <= 1005; v++)
+        {
+            a.Fit(v);
+            copy.Fit(v);
+        }
+
+        Assert.Equal(38, copy.Nobs);
+        Utils.AssertIsApproximate(a.Quantile(0.5), copy.Quantile(0.5), 0);
+    }
+
+    // When the inexact result is later the receiver of a Merge, its flushed count must
+    // come from its total minus its cursor. This receiver holds 33 observations with a
+    // 5-value partial window, so 28 observations are flushed. Merging 10 flushed values
+    // weights the new values by 10 / 38, not 10 / 40.
+    [Fact]
+    public void InexactMerge_ResultAsReceiverUsesCursorForFlushedCount()
+    {
+        RunningStatistics.EmpiricalCdf receiver = new(10);
+        for (var v = 1; v <= 13; v++)
+        {
+            receiver.Fit(v);
+        }
+
+        RunningStatistics.EmpiricalCdf source = new(6);
+        for (var v = 101; v <= 120; v++)
+        {
+            source.Fit(v);
+        }
+
+        receiver.InexactMerge(source);
+
+        RunningStatistics.EmpiricalCdf more = new(10);
+        for (var v = 1001; v <= 1010; v++)
+        {
+            more.Fit(v);
+        }
+
+        receiver.Merge(more);
+
+        Assert.Equal(43, receiver.Nobs);
+        Utils.AssertIsApproximate(315.6447368421052, receiver.Quantile(0.25), 1e-9);
+        Utils.AssertIsApproximate(317.92105263157896, receiver.Quantile(0.5), 1e-9);
+        Utils.AssertIsApproximate(320.1973684210526, receiver.Quantile(0.75), 1e-9);
+    }
+
     private static double MinOf(List<double> values, List<double> more)
     {
         var min = double.PositiveInfinity;

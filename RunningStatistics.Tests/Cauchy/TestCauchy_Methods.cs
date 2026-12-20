@@ -504,6 +504,74 @@ public partial class TestCauchy
                     PropertyHelpers.Describe("the replayed cursor must let five fits close the window", before, after));
     }
 
+    // An object produced by a mismatched-bin Cauchy.InexactMerge can have a cursor that
+    // differs from Nobs % NumBins. When it is later the source of a Cauchy.Merge, its
+    // tail length must come from its cursor, not from Nobs % NumBins.
+    [Fact]
+    public void Gate_CauchyInexactMergeResultAsSourceKeepsItsTail()
+    {
+        RunningStatistics.Cauchy a = new(10);
+        for (var v = 1; v <= 13; v++)
+        {
+            a.Fit(v);
+        }
+
+        RunningStatistics.Cauchy b = new(6);
+        for (var v = 101; v <= 120; v++)
+        {
+            b.Fit(v);
+        }
+
+        a.InexactMerge(b);
+
+        RunningStatistics.Cauchy copy = new(10);
+        copy.Merge(a);
+        Assert.Equal(33, copy.Nobs);
+
+        for (var v = 1001; v <= 1005; v++)
+        {
+            a.Fit(v);
+            copy.Fit(v);
+        }
+
+        Assert.Equal(38, copy.Nobs);
+        Utils.AssertIsApproximate(a.Location, copy.Location, 0);
+    }
+
+    // When the inexact result is later the receiver of a Cauchy.Merge, its flushed count
+    // must come from its total minus its cursor. The receiver's 33 observations include
+    // a 5-value partial window, so 28 observations are flushed and the 10 new flushed
+    // values blend with weight 10 / 38.
+    [Fact]
+    public void Gate_CauchyInexactMergeResultAsReceiverUsesCursorForFlushedCount()
+    {
+        RunningStatistics.Cauchy receiver = new(10);
+        for (var v = 1; v <= 13; v++)
+        {
+            receiver.Fit(v);
+        }
+
+        RunningStatistics.Cauchy source = new(6);
+        for (var v = 101; v <= 120; v++)
+        {
+            source.Fit(v);
+        }
+
+        receiver.InexactMerge(source);
+
+        RunningStatistics.Cauchy more = new(10);
+        for (var v = 1001; v <= 1010; v++)
+        {
+            more.Fit(v);
+        }
+
+        receiver.Merge(more);
+
+        Assert.Equal(43, receiver.Nobs);
+        Utils.AssertIsApproximate(317.92105263157896, receiver.Location, 1e-9);
+        Utils.AssertIsApproximate(2.2763157894737, receiver.Scale, 1e-9);
+    }
+
     // The numeric convention: too few observations read NaN, they do not throw.
     // Under a full flush the location, the scale and the whole distribution
     // surface follow the undefined quantiles through their NaN. A NaN query on
