@@ -204,6 +204,71 @@ public class TestReservoirSample
     }
 
     [Fact]
+    public void Gate_ReservoirSample_MergeMixedFullAndPartialUniform()
+    {
+        // A partial reservoir holds its whole stream, so merging it with a
+        // full reservoir must leave every observation in the union with
+        // inclusion probability min(n1 + n2, k) / (n1 + n2), in both merge
+        // directions. k=10, partial n=1, full n=100, 800 trials.
+        const int k = 10;
+        const int nPartial = 1;
+        const int nFull = 100;
+        const int trials = 800;
+        const int total = nPartial + nFull;
+        var p = (double)k / total;
+        var expected = trials * p;
+        var band = Band(trials, p);
+
+        var xsPartial = RangeStream(0L, nPartial);
+        var xsFull = RangeStream(1000L, nFull);
+        var hitsPartialFirst = new int[total];
+        var hitsFullFirst = new int[total];
+        for (var t = 0; t < trials; t++)
+        {
+            var partial = Fresh(k);
+            var full = Fresh(k);
+            for (var i = 0; i < nPartial; i++) partial.Fit(xsPartial[i]);
+            for (var i = 0; i < nFull; i++) full.Fit(xsFull[i]);
+            partial.Merge(full);
+            Assert.Equal((long)total, partial.Nobs);
+            Assert.Equal(k, partial.SampleCount);
+            var seenPartialFirst = AsSet(partial);
+            for (var i = 0; i < nPartial; i++)
+            {
+                if (seenPartialFirst.Contains(xsPartial[i])) hitsPartialFirst[i]++;
+            }
+            for (var i = 0; i < nFull; i++)
+            {
+                if (seenPartialFirst.Contains(xsFull[i])) hitsPartialFirst[nPartial + i]++;
+            }
+
+            var partial2 = Fresh(k);
+            var full2 = Fresh(k);
+            for (var i = 0; i < nPartial; i++) partial2.Fit(xsPartial[i]);
+            for (var i = 0; i < nFull; i++) full2.Fit(xsFull[i]);
+            full2.Merge(partial2);
+            Assert.Equal((long)total, full2.Nobs);
+            Assert.Equal(k, full2.SampleCount);
+            var seenFullFirst = AsSet(full2);
+            for (var i = 0; i < nPartial; i++)
+            {
+                if (seenFullFirst.Contains(xsPartial[i])) hitsFullFirst[i]++;
+            }
+            for (var i = 0; i < nFull; i++)
+            {
+                if (seenFullFirst.Contains(xsFull[i])) hitsFullFirst[nPartial + i]++;
+            }
+        }
+
+        for (var i = 0; i < total; i++)
+        {
+            Assert.True(Math.Abs(hitsPartialFirst[i] - expected) <= band &&
+                        Math.Abs(hitsFullFirst[i] - expected) <= band,
+                        $"mixed merge (k={k}, nPartial={nPartial}, nFull={nFull}, {trials} trials): hits {hitsPartialFirst[i]} / {hitsFullFirst[i]}, expected {expected:F1}, band ±{band:F1}");
+        }
+    }
+
+    [Fact]
     public void Gate_ReservoirSample_MergeOrderTolerant()
     {
         // Both merge directions draw the same marginals: a into b and b into
