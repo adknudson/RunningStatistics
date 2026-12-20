@@ -14,9 +14,9 @@ namespace RunningStatistics;
 /// (Vitter's Algorithm R).
 ///
 /// A merge requires equal sample sizes. With both reservoirs full, each slot keeps its item in
-/// proportion to the two observation counts. While one is still filling, the merge draws from
-/// the two pools by their share of observations. The merge is order-tolerant but not bitwise
-/// commutative.
+/// proportion to the two observation counts. While one reservoir is still filling, the merge
+/// replays the partial side's observations through Algorithm R onto the other side's sample. The
+/// merge is order-tolerant but not bitwise commutative.
 ///
 /// Every draw comes from the process-wide <c>Random.Shared</c> generator. Samples are not
 /// reproducible across runs, no seed is exposed, and <see cref="Reset"/> does not reset the
@@ -160,8 +160,8 @@ public sealed class ReservoirSample<TObs> : RunningStatisticBase<TObs, Reservoir
     /// The result is uniform over both streams. The merge is order-tolerant but not bitwise
     /// commutative, because each direction spends its own random draws.
     ///
-    /// While one reservoir is still filling, the merge draws without replacement from the two
-    /// pools, weighting each item by its stream's share of the pool.
+    /// While one reservoir is still filling, the merge replays the partial side's observations
+    /// through Algorithm R onto the other side's sample.
     /// </remarks>
     /// <exception cref="ArgumentException">
     /// Thrown when the other reservoir has a different sample size. This
