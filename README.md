@@ -41,7 +41,7 @@ updated for those changes; the full list ships in the release notes on [NuGet](h
 | Gamma         | `double`                                                           | `Mean`, `Alpha`, `Theta`, `Pdf(x)`, `Cdf(x)`, `Quantile(p)`                                          |
 | HyperLogLog\<T\> | any type, hashed to 64 bits (default built-in hash pushed through a bit mixer; `hasher` optional) | `Estimate`, `StandardError`, `Precision`                           |
 | CountMinSketch\<T\> | any type, hashed to 64 bits; constructor sets `k` hash families and width `w` (default 50 × 1000), `hasher` optional | `Count(x)` (upper bound on occurrences), `NumHash`, `Width`, `Cells`    |
-| ReservoirSample\<T\> | any type; constructor sets sample size `k` (optionally a `seed` or a `Random` to pin the draws) | `Sample`, `SampleCount`, `SampleSize`; `Nobs` counts every observation, not just the sample |
+| ReservoirSample\<T\> | any type; constructor sets sample size `k` | `Sample`, `SampleCount`, `SampleSize`; `Nobs` counts every observation, not just the sample |
 
 Numeric readouts report `NaN` when there are too few observations, instead of throwing; 
 the `TryGet` variants report whether a value exists and return it through an out-parameter.
