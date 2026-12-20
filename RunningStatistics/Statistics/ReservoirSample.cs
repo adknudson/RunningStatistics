@@ -27,7 +27,7 @@ public sealed class ReservoirSample<TObs> : RunningStatisticBase<TObs, Reservoir
     private readonly List<TObs> _values;
     private readonly int _sampleSize;
     private long _nobs;
-    private readonly Random _rng;
+    private Xoshiro _rng;
 
     /// <summary>
     /// The smallest sample size allowed.
@@ -49,36 +49,16 @@ public sealed class ReservoirSample<TObs> : RunningStatisticBase<TObs, Reservoir
     public ReservoirSample(int sampleSize)
     {
         _sampleSize = CheckedSampleSize(sampleSize);
-        _rng = Random.Shared;
-        _values = new List<TObs>(_sampleSize);
-    }
 
-    /// <summary>
-    /// Creates a reservoir of the given size with a private random generator of the given
-    /// seed. Every run draws the same sequence.
-    /// </summary>
-    /// <exception cref="ArgumentOutOfRangeException">
-    /// Thrown when <paramref name="sampleSize"/> is outside 1 to 2^20.
-    /// </exception>
-    public ReservoirSample(int sampleSize, int seed)
-    {
-        _sampleSize = CheckedSampleSize(sampleSize);
-        _rng = new Random(seed);
-        _values = new List<TObs>(_sampleSize);
-    }
+        // Random.Shared only provides the seed. SplitMix expands it into the Xoshiro state,
+        // which the reservoir then owns.
+        var seeder = new SplitMix(unchecked((ulong)Random.Shared.NextInt64()));
+        _rng = new Xoshiro(
+            seeder.NextUInt64(),
+            seeder.NextUInt64(),
+            seeder.NextUInt64(),
+            seeder.NextUInt64());
 
-    /// <summary>
-    /// Creates a reservoir of the given size drawing from a caller's generator.
-    /// </summary>
-    /// <exception cref="ArgumentOutOfRangeException">
-    /// Thrown when <paramref name="sampleSize"/> is outside 1 to 2^20.
-    /// </exception>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="rng"/> is null.</exception>
-    public ReservoirSample(int sampleSize, Random rng)
-    {
-        Require.NotNull(rng, nameof(rng));
-        _sampleSize = CheckedSampleSize(sampleSize);
-        _rng = rng;
         _values = new List<TObs>(_sampleSize);
     }
 
@@ -160,8 +140,8 @@ public sealed class ReservoirSample<TObs> : RunningStatisticBase<TObs, Reservoir
                 // Observation n owns the slot drawn below with probability k / n:
                 // the draw spans the whole stream, so a late observation is only
                 // more likely to be seen than to be kept.
-                var slot = _rng.NextInt64(_nobs);
-                if (slot < _values.Count) _values[(int)slot] = value;
+                var slot = _rng.NextUInt64((ulong)_nobs);
+                if (slot < (ulong)_values.Count) _values[(int)slot] = value;
             }
         }
     }
@@ -177,7 +157,7 @@ public sealed class ReservoirSample<TObs> : RunningStatisticBase<TObs, Reservoir
     }
 
     /// <inheritdoc/>
-    public override ReservoirSample<TObs> CloneEmpty() => new(_sampleSize, _rng);
+    public override ReservoirSample<TObs> CloneEmpty() => new(_sampleSize);
 
     /// <summary>
     /// Merges another reservoir into this one, so the sample stands for both streams. Both
@@ -253,7 +233,9 @@ public sealed class ReservoirSample<TObs> : RunningStatisticBase<TObs, Reservoir
         for (var t = 0; t < target; t++)
         {
             var fromA = _rng.NextDouble() * (poolA.Count * weightA + poolB.Count * weightB) < poolA.Count * weightA;
-            var chosen = fromA ? _rng.Next(poolA.Count) : _rng.Next(poolB.Count);
+            var chosen = fromA
+                ? (int)_rng.NextUInt64((ulong)poolA.Count)
+                : (int)_rng.NextUInt64((ulong)poolB.Count);
             if (fromA)
             {
                 _values.Add(poolA[chosen]);

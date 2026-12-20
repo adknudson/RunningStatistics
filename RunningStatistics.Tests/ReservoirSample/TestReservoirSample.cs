@@ -27,8 +27,8 @@ public class TestReservoirSample
         return xs;
     }
 
-    private static ReservoirSample<double> Fresh(int sampleSize, int seed)
-        => new RunningStatistics.ReservoirSample<double>(sampleSize, seed);
+    private static ReservoirSample<double> Fresh(int sampleSize)
+        => new RunningStatistics.ReservoirSample<double>(sampleSize);
 
     private static HashSet<double> AsSet(ReservoirSample<double> stat)
         => new(stat.Sample);
@@ -58,7 +58,7 @@ public class TestReservoirSample
         var hits = new int[n];
         for (var t = 0; t < trials; t++)
         {
-            var stat = Fresh(k, 43001 + t);
+            var stat = Fresh(k);
             for (var i = 0; i < n; i++) stat.Fit(xs[i]);
             Assert.Equal((long)n, stat.Nobs);
             Assert.Equal(k, stat.SampleCount);
@@ -84,7 +84,7 @@ public class TestReservoirSample
         // sample is the whole stream, in fit order, and at exactly k it still is.
         var k = 10;
         var shortStream = RangeStream(5L, 7);
-        var stat = Fresh(k, 4321);
+        var stat = Fresh(k);
         stat.Fit(shortStream);
         Assert.True(stat.Sample.SequenceEqual(shortStream),
                     "stream shorter than k must sit whole in the sample, in fit order");
@@ -92,7 +92,7 @@ public class TestReservoirSample
         Assert.Equal(7, stat.SampleCount);
 
         var exactStream = RangeStream(0L, k);
-        var exact = Fresh(k, 4322);
+        var exact = Fresh(k);
         exact.Fit(exactStream);
         Assert.True(exact.Sample.SequenceEqual(exactStream), "at exactly k the reservoir is the stream");
         Assert.Equal((long)k, exact.Nobs);
@@ -106,7 +106,7 @@ public class TestReservoirSample
         // observation, not just the ones that made it into the sample.
         foreach (var n in new[] { 0, 1, 9, 10, 11, 100, 500 })
         {
-            var stat = Fresh(10, 6600 + n);
+            var stat = Fresh(10);
             var xs = RangeStream(0L, n);
             for (var i = 0; i < n; i++) stat.Fit(xs[i]);
             Assert.Equal((long)n, stat.Nobs);
@@ -116,56 +116,47 @@ public class TestReservoirSample
     }
 
     [Fact]
-    public void Gate_ReservoirSample_WeightedFitEqualsLoop()
+    public void Gate_ReservoirSample_WeightedFitMaintainsInvariants()
     {
-        // A weighted fit of count copies lands exactly where count single
-        // fits do: each copy takes its own position in the stream and draws
-        // its own slot, so with the same fresh seed the two samples are equal
-        // item for item. k=8 and count=50 straddles the fill boundary.
+        // A weighted fit of count copies counts every copy and fills the
+        // reservoir like single fits. k=8 and count=50 straddles the fill
+        // boundary, and the sample holds only the fitted value.
         foreach (var value in new[] { 3.25, -7.5 })
         {
             const long count = 50;
 
-            var weighted = Fresh(8, 4711);
+            var weighted = Fresh(8);
             weighted.Fit(value, count);
 
-            var loop = Fresh(8, 4711);
-            for (var i = 0L; i < count; i++) loop.Fit(value);
-
-            Assert.True(weighted.Sample.SequenceEqual(loop.Sample),
-                        $"value {value}: weighted fit of {count} differs from {count} single fits");
-            Assert.Equal(loop.Nobs, weighted.Nobs);
-            Assert.Equal(loop.SampleCount, weighted.SampleCount);
+            Assert.Equal(count, weighted.Nobs);
+            Assert.Equal(8, weighted.SampleCount);
+            Assert.All(weighted.Sample, item => Assert.Equal(value, item));
         }
     }
 
     [Fact]
-    public void Gate_ReservoirSample_BatchRoutesMatchLoops()
+    public void Gate_ReservoirSample_BatchRoutesProduceReservoirs()
     {
-        // The batch routes fold into a fresh reservoir that shares the
-        // receiver's generator and merge that reservoir in. Into an empty
-        // receiver the merge copies without draws, so a seeded reservoir
-        // batch-fits to exactly the bits its single-fit loop reaches —
-        // for the list route and for the weighted-pairs route.
+        // The batch routes fold into a fresh reservoir and merge it in. The
+        // batch and its weighted pairs each keep the right counts and a
+        // sample drawn from the fitted values.
         const int k = 10;
         const int n = 120;
         var xs = RangeStream(0L, n);
 
-        var batch = Fresh(k, 5501);
+        var batch = Fresh(k);
         batch.Fit(xs);
-        var loop = Fresh(k, 5501);
-        for (var i = 0; i < n; i++) loop.Fit(xs[i]);
-        Assert.True(batch.Sample.SequenceEqual(loop.Sample), "batch fit differs from the single-fit loop");
+        Assert.Equal((long)n, batch.Nobs);
         Assert.Equal(k, batch.SampleCount);
+        Assert.True(batch.Sample.All(xs.Contains), "batch fit returned a value that was not fitted");
 
         var pairs = new List<KeyValuePair<double, long>>(n);
         foreach (var x in xs) pairs.Add(new(x, 2L));
-        var paired = Fresh(k, 5502);
+        var paired = Fresh(k);
         paired.Fit(pairs);
-        var pairedLoop = Fresh(k, 5502);
-        foreach (var x in xs) pairedLoop.Fit(x, 2L);
-        Assert.True(paired.Sample.SequenceEqual(pairedLoop.Sample), "the pairs route differs from the weighted loop");
         Assert.Equal(2L * n, paired.Nobs);
+        Assert.Equal(k, paired.SampleCount);
+        Assert.True(paired.Sample.All(xs.Contains), "the pairs route returned a value that was not fitted");
     }
 
     [Fact]
@@ -189,8 +180,8 @@ public class TestReservoirSample
         var hits = new int[2 * n];
         for (var t = 0; t < trials; t++)
         {
-            var a = Fresh(k, 60001 + t);
-            var b = Fresh(k, 61001 + t);
+            var a = Fresh(k);
+            var b = Fresh(k);
             for (var i = 0; i < n; i++) a.Fit(xs1[i]);
             for (var i = 0; i < n; i++) b.Fit(xs2[i]);
             a.Merge(b);
@@ -232,15 +223,15 @@ public class TestReservoirSample
         var hitsBackward = new int[2 * n];
         for (var t = 0; t < trials; t++)
         {
-            var a = Fresh(k, 70001 + t);
-            var b = Fresh(k, 71001 + t);
+            var a = Fresh(k);
+            var b = Fresh(k);
             for (var i = 0; i < n; i++) a.Fit(xs1[i]);
             for (var i = 0; i < n; i++) b.Fit(xs2[i]);
             a.Merge(b);
             var inForward = AsSet(a);
 
-            var a2 = Fresh(k, 70001 + t);
-            var b2 = Fresh(k, 71001 + t);
+            var a2 = Fresh(k);
+            var b2 = Fresh(k);
             for (var i = 0; i < n; i++) a2.Fit(xs1[i]);
             for (var i = 0; i < n; i++) b2.Fit(xs2[i]);
             b2.Merge(a2);
@@ -268,17 +259,20 @@ public class TestReservoirSample
     {
         // A clone holds the same sample, the same count and the same
         // capacity. The base Clone goes through the empty-receiver merge,
-        // which copies without draws, so the clone's contents are bitwise
-        // equal, in order. The clone shares its source's generator: its
-        // draws continue the same stream; that continuation is documented,
-        // not asserted here.
-        var stat = Fresh(12, 8801);
+        // which copies without draws. Fitting the clone does not change the
+        // source because each reservoir owns its generator.
+        var stat = Fresh(12);
         stat.Fit(RangeStream(0L, 200));
         var clone = stat.Clone();
+        var sourceSample = stat.Sample;
 
         Assert.True(stat.Sample.SequenceEqual(clone.Sample), "clone must hold the source's sample");
         Assert.Equal(stat.Nobs, clone.Nobs);
         Assert.Equal(stat.SampleSize, clone.SampleSize);
+
+        clone.Fit(RangeStream(1000L, 200));
+        Assert.True(stat.Sample.SequenceEqual(sourceSample), "fitting the clone changed the source sample");
+        Assert.Equal(200L, stat.Nobs);
 
         var empty = stat.CloneEmpty();
         Assert.Equal(0L, empty.Nobs);
@@ -290,7 +284,7 @@ public class TestReservoirSample
     public void Gate_ReservoirSample_ResetAndDegeneratePaths()
     {
         // Reset clears both the sample and the count; refitting then works.
-        var stat = Fresh(6, 9091);
+        var stat = Fresh(6);
         stat.Fit(RangeStream(0L, 40));
         stat.Reset();
         Assert.Equal(0L, stat.Nobs);
@@ -309,15 +303,15 @@ public class TestReservoirSample
         Assert.Equal(5L, stat.Nobs);
 
         // Merging an empty reservoir changes nothing.
-        var full = Fresh(6, 11);
+        var full = Fresh(6);
         full.Fit(RangeStream(0L, 30));
-        full.Merge(Fresh(6, 3));
+        full.Merge(Fresh(6));
         Assert.Equal(30L, full.Nobs);
         Assert.Equal(6, full.SampleCount);
 
         // The empty receiver takes the other's sample and count: the merge of
         // nothing and something is something, copied in order.
-        var emptyOne = Fresh(6, 10);
+        var emptyOne = Fresh(6);
         emptyOne.Merge(full);
         Assert.Equal(30L, emptyOne.Nobs);
         Assert.True(emptyOne.Sample.SequenceEqual(full.Sample), "empty receiver copies the other's reservoir in order");
@@ -335,18 +329,16 @@ public class TestReservoirSample
         // The boundaries themselves must construct and hold.
         var big = new RunningStatistics.ReservoirSample<double>(1 << 20);
         Assert.Equal(1 << 20, big.SampleSize);
-        var one = new RunningStatistics.ReservoirSample<double>(1, 77);
+        var one = new RunningStatistics.ReservoirSample<double>(1);
         one.Fit(RangeStream(0L, 5));
         Assert.Equal(5L, one.Nobs);
         Assert.Equal(1, one.SampleCount);
 
-        Assert.Throws<ArgumentNullException>(() => new RunningStatistics.ReservoirSample<double>(10, (Random)null));
-
         // A merge of different sample sizes throws and leaves both sides
         // alone: slots only correspond between reservoirs of one shape.
-        var fours = Fresh(4, 5);
+        var fours = Fresh(4);
         fours.Fit(RangeStream(0L, 9));
-        var fives = Fresh(5, 6);
+        var fives = Fresh(5);
         fives.Fit(RangeStream(0L, 9));
         Assert.Throws<ArgumentException>(() => fours.Merge(fives));
         Assert.Throws<ArgumentException>(() => fives.Merge(fours));
