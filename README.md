@@ -50,9 +50,9 @@ when empty because `decimal` has no `NaN`, and `Sum.Value` returns 0 because the
 defined. Generic readouts throw for a missing value, such as `Extrema<T>.Min`/`Max` and
 `CountMap<T>.MinKey`, `MaxKey`, `Mode`, and `Quantile`; the `TryGet` variants report whether a
 value exists and return it through an out-parameter without throwing.
-`Histogram`, `ExpandingHistogram`, `BoundedHistogram`, `EmpiricalCdf`, `ExponentiallyWeightedMean`
-and `WeightedMovingAverage` offer `InexactMerge`, an explicit opt-in approximate merge; 
-`Merge` throws `ArgumentException` for incompatible statistics.
+`Cauchy`, `Histogram`, `ExpandingHistogram`, `BoundedHistogram`, `EmpiricalCdf`,
+`ExponentiallyWeightedMean`, and `WeightedMovingAverage` offer `InexactMerge`, an explicit opt-in
+approximate merge; `Merge` throws `ArgumentException` for incompatible statistics.
 
 ## Common Interface
 
