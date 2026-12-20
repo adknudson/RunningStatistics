@@ -44,8 +44,12 @@ for those changes; the full list ships in the release notes on [NuGet](https://w
 | CountMinSketch\<T\> | any type, hashed to 64 bits; constructor sets `k` hash families and width `w` (default 50 × 1000), `hasher` optional | `Count(x)` (upper bound on occurrences), `NumHash`, `Width`, `Cells`    |
 | ReservoirSample\<T\> | any type; constructor sets sample size `k` | `Sample`, `SampleCount`, `SampleSize`; `Nobs` counts every observation, not just the sample |
 
-Numeric readouts report `NaN` when there are too few observations, instead of throwing; 
-the `TryGet` variants report whether a value exists and return it through an out-parameter.
+Statistical readouts on numeric statistics report `NaN` when too few observations make them
+undefined, instead of throwing. Exceptions: `Sum<decimal>.Mean` throws `DivideByZeroException`
+when empty because `decimal` has no `NaN`, and `Sum.Value` returns 0 because the empty sum is
+defined. Generic readouts throw for a missing value, such as `Extrema<T>.Min`/`Max` and
+`CountMap<T>.MinKey`, `MaxKey`, `Mode`, and `Quantile`; the `TryGet` variants report whether a
+value exists and return it through an out-parameter without throwing.
 `Histogram`, `ExpandingHistogram`, `BoundedHistogram`, `EmpiricalCdf`, `ExponentiallyWeightedMean`
 and `WeightedMovingAverage` offer `InexactMerge`, an explicit opt-in approximate merge; 
 `Merge` throws `ArgumentException` for incompatible statistics.
