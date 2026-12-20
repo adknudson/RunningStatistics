@@ -14,9 +14,9 @@ namespace RunningStatistics;
 /// (Vitter's Algorithm R).
 ///
 /// A merge requires equal sample sizes. With both reservoirs full, each slot keeps its item in
-/// proportion to the two observation counts. While one is still filling, the merge draws from
-/// the two pools by their share of observations. The merge is order-tolerant but not bitwise
-/// commutative.
+/// proportion to the two observation counts. While one reservoir is still filling, the merge
+/// replays the partial side's observations through Algorithm R onto the other side's sample. The
+/// merge is order-tolerant but not bitwise commutative.
 ///
 /// Every draw comes from the process-wide <c>Random.Shared</c> generator. Samples are not
 /// reproducible across runs, no seed is exposed, and <see cref="Reset"/> does not reset the
@@ -160,8 +160,8 @@ public sealed class ReservoirSample<TObs> : RunningStatisticBase<TObs, Reservoir
     /// The result is uniform over both streams. The merge is order-tolerant but not bitwise
     /// commutative, because each direction spends its own random draws.
     ///
-    /// While one reservoir is still filling, the merge draws without replacement from the two
-    /// pools, weighting each item by its stream's share of the pool.
+    /// While one reservoir is still filling, the merge replays the partial side's observations
+    /// through Algorithm R onto the other side's sample.
     /// </remarks>
     /// <exception cref="ArgumentException">
     /// Thrown when the other reservoir has a different sample size. This
@@ -195,10 +195,9 @@ public sealed class ReservoirSample<TObs> : RunningStatisticBase<TObs, Reservoir
         var a = _values.Count;
         var b = other._values.Count;
 
-        checked { _nobs += n2; }
-
         if (a == _sampleSize && b == _sampleSize)
         {
+            checked { _nobs += n2; }
             // Slot-wise swap, the OnlineStats.jl merge. rand() past the keep
             // probability hands this slot the other reservoir's item; the
             // probability below is this stream's share of the merged count.
@@ -211,35 +210,42 @@ public sealed class ReservoirSample<TObs> : RunningStatisticBase<TObs, Reservoir
             return;
         }
 
-        // Weighted fallback: one reservoir is still filling, so the pools have
-        // different shapes. Each item represents its stream's observations per
-        // slot, and the merge draws the target items without replacement, one
-        // weighted pick at a time.
-        var target = (int)Math.Min((long)_sampleSize, (long)other._nobs + n1);
-        var poolA = new List<TObs>(_values);
-        var poolB = new List<TObs>(other._values);
-        var weightA = (double)n1 / a;
-        var weightB = (double)n2 / b;
-        _values.Clear();
-        for (var t = 0; t < target; t++)
+        // A reservoir that is not full holds every observation of its stream.
+        // When the other side is full, take its uniform sample as the base and
+        // replay this side's observations; otherwise this side already is a
+        // uniform sample of its stream, so replay the other side onto it.
+        if (b == _sampleSize)
         {
-            var fromA = Random.Shared.NextDouble() * (poolA.Count * weightA + poolB.Count * weightB) < poolA.Count * weightA;
-            var chosen = fromA ? Random.Shared.Next(poolA.Count) : Random.Shared.Next(poolB.Count);
-            if (fromA)
-            {
-                _values.Add(poolA[chosen]);
-                // Swap the drawn slot to the pool's tail so the next draw never
-                // sees it, without shifting the rest of the pool.
-                poolA[chosen] = poolA[poolA.Count - 1];
-                poolA.RemoveAt(poolA.Count - 1);
-            }
-            else
-            {
-                _values.Add(poolB[chosen]);
-                poolB[chosen] = poolB[poolB.Count - 1];
-                poolB.RemoveAt(poolB.Count - 1);
-            }
+            var replay = new List<TObs>(_values);
+            _values.Clear();
+            _values.AddRange(other._values);
+            var total = n2;
+            for (var j = 0; j < replay.Count; j++) ReplayOne(replay[j], ref total);
+            _nobs = total;
+            return;
         }
+
+        // Either this side is full, or both sides are partial and hold their
+        // whole streams. Replaying the other observations runs Algorithm R
+        // over the union in each case.
+        {
+            var total = n1;
+            for (var j = 0; j < b; j++) ReplayOne(other._values[j], ref total);
+            _nobs = total;
+        }
+    }
+
+    private void ReplayOne(TObs value, ref long total)
+    {
+        checked { total++; }
+        if (total <= _sampleSize)
+        {
+            _values.Add(value);
+            return;
+        }
+
+        var slot = Random.Shared.NextInt64(total);
+        if (slot < _values.Count) _values[(int)slot] = value;
     }
 
     public override string ToString() => base.ToString() + $" | SampleSize={SampleSize}, SampleCount={SampleCount}";
