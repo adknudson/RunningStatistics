@@ -264,6 +264,70 @@ public class TestReservoirSample
     }
 
     [Fact]
+    public void Gate_ReservoirSample_MergeMixedFullAndPartialUniform()
+    {
+        // Issue #63: one side holds a single observation (partial), the other
+        // is full at n=100, k=10. Every observation of the union must sit in
+        // the merged sample with probability min(n1 + n2, k) / (n1 + n2) =
+        // 10 / 101, in both merge directions. The biased weighted fallback
+        // oversamples the partial side and nearly always keeps the full side.
+        const int k = 10;
+        const int nPartial = 1;
+        const int nFull = 100;
+        const int total = nPartial + nFull;
+        const int trials = 800;
+        var p = (double)k / total;
+        var expected = trials * p;
+        var band = Band(trials, p);
+
+        var xsPartial = RangeStream(0L, nPartial);
+        var xsFull = RangeStream(1000L, nFull);
+        var hitsForward = new int[total];
+        var hitsBackward = new int[total];
+        for (var t = 0; t < trials; t++)
+        {
+            var partial = Fresh(k, 72001 + t);
+            var full = Fresh(k, 73001 + t);
+            for (var i = 0; i < nPartial; i++) partial.Fit(xsPartial[i]);
+            for (var i = 0; i < nFull; i++) full.Fit(xsFull[i]);
+            partial.Merge(full);
+            Assert.Equal((long)total, partial.Nobs);
+            Assert.Equal(k, partial.SampleCount);
+            var inForward = AsSet(partial);
+
+            var partial2 = Fresh(k, 72001 + t);
+            var full2 = Fresh(k, 73001 + t);
+            for (var i = 0; i < nPartial; i++) partial2.Fit(xsPartial[i]);
+            for (var i = 0; i < nFull; i++) full2.Fit(xsFull[i]);
+            full2.Merge(partial2);
+            Assert.Equal((long)total, full2.Nobs);
+            Assert.Equal(k, full2.SampleCount);
+            var inBackward = AsSet(full2);
+
+            for (var i = 0; i < nPartial; i++)
+            {
+                if (inForward.Contains(xsPartial[i])) hitsForward[i]++;
+                if (inBackward.Contains(xsPartial[i])) hitsBackward[i]++;
+            }
+
+            for (var i = 0; i < nFull; i++)
+            {
+                if (inForward.Contains(xsFull[i])) hitsForward[nPartial + i]++;
+                if (inBackward.Contains(xsFull[i])) hitsBackward[nPartial + i]++;
+            }
+        }
+
+        for (var i = 0; i < total; i++)
+        {
+            Assert.True(Math.Abs(hitsForward[i] - expected) <= band &&
+                        Math.Abs(hitsBackward[i] - expected) <= band,
+                        $"mixed merge (k={k}, n1={nPartial}, n2={nFull}, {trials} trials): " +
+                        $"observation {i} hits {hitsForward[i]} / {hitsBackward[i]}, " +
+                        $"expected {expected:F1}, band ±{band:F1}");
+        }
+    }
+
+    [Fact]
     public void Gate_ReservoirSample_CloneEquivalence()
     {
         // A clone holds the same sample, the same count and the same
