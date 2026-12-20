@@ -18,8 +18,10 @@ namespace RunningStatistics;
 /// the two pools by their share of observations. The merge is order-tolerant but not bitwise
 /// commutative.
 ///
-/// The default constructor draws from <c>Random.Shared</c>, so default samples differ across
-/// runs. Pass a seed or your own <c>Random</c> for reproducible draws.
+/// Every draw comes from the process-wide <c>Random.Shared</c> generator. Samples are not
+/// reproducible across runs, no seed is exposed, and <see cref="Reset"/> does not reset the
+/// generator. Other reservoirs and other callers of <c>Random.Shared</c> advance the same
+/// stream, so their draws change this reservoir's future samples.
 /// </remarks>
 public sealed class ReservoirSample<TObs> : RunningStatisticBase<TObs, ReservoirSample<TObs>>
     where TObs : notnull
@@ -27,7 +29,6 @@ public sealed class ReservoirSample<TObs> : RunningStatisticBase<TObs, Reservoir
     private readonly List<TObs> _values;
     private readonly int _sampleSize;
     private long _nobs;
-    private Xoshiro _rng;
 
     /// <summary>
     /// The smallest sample size allowed.
@@ -40,8 +41,8 @@ public sealed class ReservoirSample<TObs> : RunningStatisticBase<TObs, Reservoir
     private const int MaxSampleSize = 1 << 20;
 
     /// <summary>
-    /// Creates a reservoir of the given size drawing from <c>Random.Shared</c>. Draws differ
-    /// between runs; use a seed constructor for reproducible draws.
+    /// Creates a reservoir of the given size. Draws come from <c>Random.Shared</c>, so samples
+    /// are not reproducible across runs.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">
     /// Thrown when <paramref name="sampleSize"/> is outside 1 to 2^20.
@@ -49,16 +50,6 @@ public sealed class ReservoirSample<TObs> : RunningStatisticBase<TObs, Reservoir
     public ReservoirSample(int sampleSize)
     {
         _sampleSize = CheckedSampleSize(sampleSize);
-
-        // Random.Shared only provides the seed. SplitMix expands it into the Xoshiro state,
-        // which the reservoir then owns.
-        var seeder = new SplitMix(unchecked((ulong)Random.Shared.NextInt64()));
-        _rng = new Xoshiro(
-            seeder.NextUInt64(),
-            seeder.NextUInt64(),
-            seeder.NextUInt64(),
-            seeder.NextUInt64());
-
         _values = new List<TObs>(_sampleSize);
     }
 
@@ -140,15 +131,15 @@ public sealed class ReservoirSample<TObs> : RunningStatisticBase<TObs, Reservoir
                 // Observation n owns the slot drawn below with probability k / n:
                 // the draw spans the whole stream, so a late observation is only
                 // more likely to be seen than to be kept.
-                var slot = _rng.NextUInt64((ulong)_nobs);
-                if (slot < (ulong)_values.Count) _values[(int)slot] = value;
+                var slot = Random.Shared.NextInt64(_nobs);
+                if (slot < _values.Count) _values[(int)slot] = value;
             }
         }
     }
 
     /// <summary>
-    /// Empties the sample and returns the count to zero. The random generator keeps its
-    /// state, so later fits continue its sequence.
+    /// Empties the sample and returns the count to zero. The generator is not reset: later
+    /// draws continue from <c>Random.Shared</c> and are not reproducible.
     /// </summary>
     public override void Reset()
     {
@@ -214,7 +205,7 @@ public sealed class ReservoirSample<TObs> : RunningStatisticBase<TObs, Reservoir
             var keepOurs = (double)n1 / ((double)n1 + (double)n2);
             for (var j = 0; j < a; j++)
             {
-                if (_rng.NextDouble() >= keepOurs) _values[j] = other._values[j];
+                if (Random.Shared.NextDouble() >= keepOurs) _values[j] = other._values[j];
             }
 
             return;
@@ -232,10 +223,8 @@ public sealed class ReservoirSample<TObs> : RunningStatisticBase<TObs, Reservoir
         _values.Clear();
         for (var t = 0; t < target; t++)
         {
-            var fromA = _rng.NextDouble() * (poolA.Count * weightA + poolB.Count * weightB) < poolA.Count * weightA;
-            var chosen = fromA
-                ? (int)_rng.NextUInt64((ulong)poolA.Count)
-                : (int)_rng.NextUInt64((ulong)poolB.Count);
+            var fromA = Random.Shared.NextDouble() * (poolA.Count * weightA + poolB.Count * weightB) < poolA.Count * weightA;
+            var chosen = fromA ? Random.Shared.Next(poolA.Count) : Random.Shared.Next(poolB.Count);
             if (fromA)
             {
                 _values.Add(poolA[chosen]);

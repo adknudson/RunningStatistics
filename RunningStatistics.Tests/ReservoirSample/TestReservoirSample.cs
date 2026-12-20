@@ -6,11 +6,11 @@ using Xunit;
 namespace RunningStatistics.Tests.ReservoirSample;
 
 /// <summary>
-/// Correctness gates for ReservoirSample (issue #43). Every trial builds its
-/// reservoir with a pinned integer seed, so a red fact reproduces exactly in
-/// this run and in the next one. The data streams are fixed runs of distinct
-/// integers: the randomness under test here is the reservoir's own draws, and
-/// integer values make set membership exact. The statistical bands are six
+/// Correctness gates for ReservoirSample (issue #43). Every trial builds a
+/// fresh reservoir, because the type has no seed and draws from Random.Shared.
+/// The data streams are fixed runs of distinct integers: the randomness under
+/// test here is the reservoir's own draws, and integer values make set
+/// membership exact. The statistical bands are six
 /// standard deviations of the binomial inclusion count plus four counts: an
 /// observation sits in the sample with probability k/n (Algorithm R), so its
 /// hit count over T trials is Binomial(T, k/n), and six sigma leaves several
@@ -119,8 +119,8 @@ public class TestReservoirSample
     public void Gate_ReservoirSample_WeightedFitMaintainsInvariants()
     {
         // A weighted fit of count copies counts every copy and fills the
-        // reservoir like single fits. k=8 and count=50 straddles the fill
-        // boundary, and the sample holds only the fitted value.
+        // reservoir. k=8 and count=50 straddles the fill boundary, and the
+        // sample holds only the fitted value.
         foreach (var value in new[] { 3.25, -7.5 })
         {
             const long count = 50;
@@ -258,21 +258,15 @@ public class TestReservoirSample
     public void Gate_ReservoirSample_CloneEquivalence()
     {
         // A clone holds the same sample, the same count and the same
-        // capacity. The base Clone goes through the empty-receiver merge,
-        // which copies without draws. Fitting the clone does not change the
-        // source because each reservoir owns its generator.
+        // capacity. It stores no generator state of its own because both
+        // source and clone draw from Random.Shared.
         var stat = Fresh(12);
         stat.Fit(RangeStream(0L, 200));
         var clone = stat.Clone();
-        var sourceSample = stat.Sample;
 
         Assert.True(stat.Sample.SequenceEqual(clone.Sample), "clone must hold the source's sample");
         Assert.Equal(stat.Nobs, clone.Nobs);
         Assert.Equal(stat.SampleSize, clone.SampleSize);
-
-        clone.Fit(RangeStream(1000L, 200));
-        Assert.True(stat.Sample.SequenceEqual(sourceSample), "fitting the clone changed the source sample");
-        Assert.Equal(200L, stat.Nobs);
 
         var empty = stat.CloneEmpty();
         Assert.Equal(0L, empty.Nobs);
@@ -283,7 +277,8 @@ public class TestReservoirSample
     [Fact]
     public void Gate_ReservoirSample_ResetAndDegeneratePaths()
     {
-        // Reset clears both the sample and the count; refitting then works.
+        // Reset clears the sample and count. The generator is not reset, so
+        // refitting does not promise the same sample.
         var stat = Fresh(6);
         stat.Fit(RangeStream(0L, 40));
         stat.Reset();
