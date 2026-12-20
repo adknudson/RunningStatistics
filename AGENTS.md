@@ -42,20 +42,3 @@ var baseline = BenchmarkHarness.StreamFit(() => new RunningStat(), data, 7);
 var candidate = BenchmarkHarness.StreamFit(() => new RunningStatCandidate(), data, 7);
 BenchmarkHarness.Compare("StreamFit 1k", baseline, candidate);
 ```
-
-## Documentation comments
-
-Never edit XML documentation comments (`///`) or `cref` references. If a change
-makes one misleading, suggest the new wording in your report or PR. The user
-decides whether to apply it. When a doc string is updated, run the new text
-through @ste80-humanizer.
-
-## GitHub issues
-
-When you work on a GitHub issue:
-
-1. Create a branch named `fix/description`.
-2. Commit your changes to that branch.
-3. Open a pull request when the first round of work is done.
-
-Never merge or approve a pull request. The user does that.
