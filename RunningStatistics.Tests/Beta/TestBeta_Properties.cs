@@ -14,6 +14,8 @@ public partial class TestBeta
         Assert.Equal(double.NaN, beta.Mode);
         Assert.Equal(double.NaN, beta.Variance);
         Assert.Equal(double.NaN, beta.Quantile(0.5));
+        Assert.Equal(double.NaN, beta.Pdf(0.5));
+        Assert.Equal(double.NaN, beta.Cdf(0.5));
     }
 
     [Fact]

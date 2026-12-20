@@ -10,10 +10,11 @@ dotnet add package RunningStatistics
 
 Supports .NET 10+. If you need support for an older framework, use version 3 of the library.
 
-Version 4 is a breaking-change release. Readouts moved from extension methods onto the statistics
-themselves, every `Fit` gained an `UncheckedFit` twin, numeric readouts of too-few observations now
-report `NaN`, and `ToString` output changed for several statistics. Code upgraded from 3.x must be
-updated for those changes; the full list ships in the release notes on [NuGet](https://www.nuget.org/packages/RunningStatistics/).
+Version 4 is a breaking-change release. Several readouts moved from extension methods onto the
+statistics themselves, while generic readouts became generic extensions, every `Fit` gained an
+`UncheckedFit` twin, some numeric readouts of too-few observations now report `NaN` instead of
+throwing, and `ToString` output changed for some statistics. Code upgraded from 3.x must be updated
+for those changes; the full list ships in the release notes on [NuGet](https://www.nuget.org/packages/RunningStatistics/).
 
 ## Statistics
 
@@ -28,9 +29,9 @@ updated for those changes; the full list ships in the release notes on [NuGet](h
 | Variance      | `double`                                                           | `Value`, `Mean`, `StandardDeviation`                                                                 |
 | Moments       | `double`                                                           | `Mean`, `Variance`, `StandardDeviation`, `Skewness`, `Kurtosis`, `ExcessKurtosis`                    |
 | Extrema       | `double`                                                           | `Min`, `Max`, `MinCount`, `MaxCount`, `Range`                                                        |
-| Extrema\<T\>  | any type ordered by an `IComparer<T>` given in the constructor     | `Min`, `Max`, `MinCount`, `MaxCount`, `TryGetMin`, `TryGetMax`; `Range` as an extension              |
+| Extrema\<T\>  | any type, with an optional `IComparer<T>` constructor argument (default `Comparer<T>.Default`) | `Min`, `Max`, `MinCount`, `MaxCount`, `TryGetMin`, `TryGetMax`; `Range` as an extension              |
 | EmpiricalCdf  | `double`, into `numBins` bins (default 200)                        | `NumBins`, `Quantile(p)`, `Cdf(x)`, `Median`, `Min`, `Max`                                           |
-| CountMap\<T\> | any type                                                           | a read-only dictionary (`this[key]`, `Count`, `Keys`, `Values`); `UniqueObs`, `Mode`, `Median`, `Quantile(p)`, `MinKey`, `MaxKey`, `TryGetMinKey`, `TryGetMaxKey`; `Mean`, `Variance`, `StandardDeviation`, `Skewness`, `Kurtosis`, `ExcessKurtosis`, `Sum` as extensions for numeric keys |
+| CountMap\<T\> | any type                                                           | a read-only dictionary (`this[key]`, `Count`, `Keys`, `Values`); `UniqueObs`, `Mode`, `Median`, `Quantile(p)`, `Cdf(x)`, `MinKey`, `MaxKey`, `TryGetMinKey`, `TryGetMaxKey`, `TryGetMode`; `Mean`, `Variance`, `StandardDeviation`, `Skewness`, `Kurtosis`, `ExcessKurtosis` as extensions for `INumberBase` keys, and `Sum` for keys implementing `IAdditionOperators` and `IAdditiveIdentity` |
 | Histogram     | `double`, into bins given as `edges`                               | `NumBins`, `Bins`, `Edges`, `OutOfBoundsCounts`, `LeftClosed`, `EndsClosed`, iteration over `Bin`s with `Lower`, `Upper`, `Midpoint`, `Nobs` |
 | ExpandingHistogram | `double`, on a fixed-width grid given as `edges`, expanding outward; state grows with the data's range (bin cap default 100000) | `NumBins`, `MaxBins`, `Width`, `Bins`, `Edges`, iteration over `Bin`s with `Lower`, `Upper`, `Midpoint`, `Nobs` |
 | BoundedHistogram | `double`, into at most `maxBins` adaptive bins (default 1000)      | `NumBins`, `MaxBins`, `Bins`, `Edges`, `Min`, `Max`, `Mean`, `Median`, `Quantile(p)`, `Cdf(x)`, iteration over `Bin`s with `Center`, `Nobs` |
@@ -43,11 +44,15 @@ updated for those changes; the full list ships in the release notes on [NuGet](h
 | CountMinSketch\<T\> | any type, hashed to 64 bits; constructor sets `k` hash families and width `w` (default 50 × 1000), `hasher` optional | `Count(x)` (upper bound on occurrences), `NumHash`, `Width`, `Cells`    |
 | ReservoirSample\<T\> | any type; constructor sets sample size `k` | `Sample`, `SampleCount`, `SampleSize`; `Nobs` counts every observation, not just the sample |
 
-Numeric readouts report `NaN` when there are too few observations, instead of throwing; 
-the `TryGet` variants report whether a value exists and return it through an out-parameter.
-`Histogram`, `ExpandingHistogram`, `BoundedHistogram`, `EmpiricalCdf`, `ExponentiallyWeightedMean`
-and `WeightedMovingAverage` offer `InexactMerge`, an explicit opt-in approximate merge; 
-`Merge` throws `ArgumentException` for incompatible statistics.
+Statistical readouts on numeric statistics report `NaN` when too few observations make them
+undefined, instead of throwing. Exceptions: `Sum<decimal>.Mean` throws `DivideByZeroException`
+when empty because `decimal` has no `NaN`, and `Sum.Value` returns 0 because the empty sum is
+defined. Generic readouts throw for a missing value, such as `Extrema<T>.Min`/`Max` and
+`CountMap<T>.MinKey`, `MaxKey`, `Mode`, and `Quantile`; the `TryGet` variants report whether a
+value exists and return it through an out-parameter without throwing.
+`Cauchy`, `Histogram`, `ExpandingHistogram`, `BoundedHistogram`, `EmpiricalCdf`,
+`ExponentiallyWeightedMean`, and `WeightedMovingAverage` offer `InexactMerge`, an explicit opt-in
+approximate merge; `Merge` throws `ArgumentException` for incompatible statistics.
 
 ## Common Interface
 

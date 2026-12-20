@@ -7,6 +7,8 @@ public sealed partial class Beta
 {
     /// <summary>
     /// Gets the probability density of the fitted Beta distribution at a value.
+    /// Returns <see cref="double.NaN"/> when both the success and failure counts are zero,
+    /// because the density is undefined then.
     /// </summary>
     public double Pdf(double x)
     {
@@ -15,17 +17,17 @@ public sealed partial class Beta
     
     private static double BetaPdf(double a, double b, double x)
     {
+        if (a == 0 && b == 0)
+        {
+            return double.NaN;
+        }
+
         if (x is < 0 or > 1)
         {
             return 0.0;
         }
             
         // x is now in [0, 1]
-        
-        if (a == 0 && b == 0)
-        {
-            return x is 0 or 1 ? double.PositiveInfinity : 0.0;
-        }
 
         if (a == 0)
         {
@@ -60,7 +62,7 @@ public sealed partial class Beta
 
         if (a == 0 && b == 0)
         {
-            return x is 0 or 1 ? double.PositiveInfinity : double.NegativeInfinity;
+            return double.NaN;
         }
 
         if (a == 0)
@@ -87,17 +89,14 @@ public sealed partial class Beta
     
     /// <summary>
     /// Gets the probability that an observation of the fitted Beta distribution is at or
-    /// below a value.
+    /// below a value. Returns <see cref="double.NaN"/> when both the success and failure
+    /// counts are zero, because the CDF is undefined then.
     /// </summary>
-    /// <exception cref="ArgumentException">
-    /// Thrown when both the success and failure counts are zero, because the CDF is
-    /// undefined then.
-    /// </exception>
     public double Cdf(double x)
     {
         if (Successes == 0 && Failures == 0)
         {
-            throw new ArgumentException("CDF is undefined for both a = 0 and b = 0"); 
+            return double.NaN;
         }
         
         return BetaCdf(Successes, Failures, x);

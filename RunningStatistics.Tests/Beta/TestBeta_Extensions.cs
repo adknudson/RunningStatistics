@@ -50,11 +50,13 @@ public partial class TestBeta
     [Fact]
     public void Pdf_HandlesSpecialCases()
     {
-        // Both parameters zero: the initial degenerate state
+        // Both parameters zero: the empty state, so the density is undefined
         var beta = new RunningStatistics.Beta(0, 0);
-        Assert.Equal(double.PositiveInfinity, beta.Pdf(0));
-        Assert.Equal(double.PositiveInfinity, beta.Pdf(1));
-        Assert.Equal(0.0, beta.Pdf(0.5));
+        Assert.Equal(double.NaN, beta.Pdf(0));
+        Assert.Equal(double.NaN, beta.Pdf(1));
+        Assert.Equal(double.NaN, beta.Pdf(0.5));
+        Assert.Equal(double.NaN, beta.Pdf(-1));
+        Assert.Equal(double.NaN, beta.Pdf(2));
 
         // First parameter zero, the second positive
         beta = new RunningStatistics.Beta(0, 10);
@@ -120,11 +122,13 @@ public partial class TestBeta
     [Fact]
     public void Cdf_HandlesSpecialCases()
     {
-        // Both parameters zero: the initial degenerate state
+        // Both parameters zero: the empty state, so the CDF is undefined
         var beta = new RunningStatistics.Beta(0, 0);
-        Assert.Throws<ArgumentException>(() => beta.Cdf(0));
-        Assert.Throws<ArgumentException>(() => beta.Cdf(1));
-        Assert.Throws<ArgumentException>(() => beta.Cdf(0.5));
+        Assert.Equal(double.NaN, beta.Cdf(0));
+        Assert.Equal(double.NaN, beta.Cdf(1));
+        Assert.Equal(double.NaN, beta.Cdf(0.5));
+        Assert.Equal(double.NaN, beta.Cdf(-1));
+        Assert.Equal(double.NaN, beta.Cdf(2));
 
         // First parameter zero, the second positive
         beta = new RunningStatistics.Beta(0, 10);
