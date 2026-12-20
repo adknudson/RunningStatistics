@@ -251,27 +251,36 @@ public sealed class EmpiricalCdf : RunningStatisticBase<double, EmpiricalCdf>
 
         // Replay the source's still-unflushed buffer values through this object's own buffer
         // and quantile-value update. Their counts and extremes were already merged above, so
-        // they must not be re-fitted to the extremes here. Placing them in order puts them at
-        // the tail positions of the merged observation stream.
+        // they must not be re-fitted to the extremes here. The replay starts from this
+        // object's buffer cursor, and replayCount starts from the observations that precede
+        // the replayed tail in the merged stream. Each replayed value raises replayCount, and
+        // each flush uses that running count so its weight never includes tail values that
+        // have not been replayed yet.
+        var pos = _windowPos;
+        var replayCount = Nobs - otherPartial;
+
         for (var r = 0; r < otherPartial; r++)
         {
-            var i = (int) ((Nobs - otherPartial + r) % NumBins);
-            _buffer[i] = empiricalCdf._buffer[r];
+            _buffer[pos] = empiricalCdf._buffer[r];
+            pos++;
+            replayCount++;
 
-            if (i + 1 < NumBins) continue;
+            if (pos < NumBins) continue;
 
             Array.Sort(_buffer);
-            // A flush fires at a window's last slot, so the merged count is already at
-            // least NumBins here and the weight NumBins / Nobs stays in (0, 1].
+            // The window holds NumBins observations and replayCount includes its last
+            // value, so the weight NumBins / replayCount stays in (0, 1].
             for (var k = 0; k < NumBins; k++)
             {
-                Values[k] = Utils.Smooth(Values[k], _buffer[k], (double) NumBins / Nobs);
+                Values[k] = Utils.Smooth(Values[k], _buffer[k], (double)NumBins / replayCount);
             }
+
+            pos = 0;
         }
 
-        // The replay placed the source's tail at the merged stream's tail positions,
-        // so the next single fit belongs at the merged count's slot.
-        _windowPos = (int)(Nobs % NumBins);
+        // The replay advanced the buffer cursor from this object's own slot, so the next
+        // fit writes at pos.
+        _windowPos = pos;
     }
 
     /// <summary>
@@ -337,30 +346,38 @@ public sealed class EmpiricalCdf : RunningStatisticBase<double, EmpiricalCdf>
 
         // Replay the source's still-unflushed buffer values through this object's own
         // buffer and flush. Their counts and extremes were already merged above, so they
-        // must not be fitted to the extrema a second time here. Placing them in order
-        // puts them at the tail positions of the merged observation stream, on this
-        // object's bin count: a source tail longer than one of this object's windows
-        // simply completes more than one window, and each of those flushes blends the
-        // window the replay built.
+        // must not be fitted to the extrema a second time here. The replay starts at this
+        // object's buffer cursor, not at a slot derived from Nobs: when the source's
+        // flushed count is not a multiple of this object's bin count, those positions
+        // differ and writing at the wrong slot would overwrite this object's partial
+        // window. Each replayed value raises replayCount, and each flush uses that running
+        // count so its weight never includes tail values that have not been replayed yet.
+        var pos = _windowPos;
+        var replayCount = Nobs - otherPartial;
+
         for (var r = 0; r < otherPartial; r++)
         {
-            var i = (int)((Nobs - otherPartial + r) % NumBins);
-            _buffer[i] = empiricalCdf._buffer[r];
+            _buffer[pos] = empiricalCdf._buffer[r];
+            pos++;
+            replayCount++;
 
-            if (i + 1 < NumBins) continue;
+            if (pos < NumBins) continue;
 
             Array.Sort(_buffer);
-            // A flush fires at a window's last slot, so the merged count is already at
-            // least NumBins here and the weight NumBins / Nobs stays in (0, 1].
+            // A flush fires at a window's last slot, so replayCount is at least NumBins
+            // and the weight NumBins / replayCount stays in (0, 1].
             for (var k = 0; k < NumBins; k++)
             {
-                Values[k] = Utils.Smooth(Values[k], _buffer[k], (double)NumBins / Nobs);
+                Values[k] = Utils.Smooth(Values[k], _buffer[k], (double)NumBins / replayCount);
             }
+
+            pos = 0;
         }
 
-        // The replay placed the source's tail at the merged stream's tail positions,
-        // so the next single fit belongs at the merged count's slot.
-        _windowPos = (int)(Nobs % NumBins);
+        // The replay advanced the buffer cursor from this object's own slot. With
+        // mismatched bin counts the resulting cursor need not equal Nobs % NumBins, so
+        // store the actual position.
+        _windowPos = pos;
     }
 
     /// <summary>

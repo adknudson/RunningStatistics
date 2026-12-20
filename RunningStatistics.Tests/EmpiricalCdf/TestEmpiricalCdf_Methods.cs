@@ -1236,6 +1236,102 @@ public partial class TestEmpiricalCdf
                     "the merged statistic's Cdf answers outside its probability range");
     }
 
+    // When the replayed tail closes a window before the tail ends, the flush weight
+    // must use the count reached at that flush. Using the final merged count would
+    // include source tail values that have not been replayed yet. This case splits
+    // 1 through 22 into 13 observations for the receiver and 9 for the source: the
+    // window closes at observation 20 with weight 10 / 20, so the merged median
+    // matches the sequential stream.
+    [Fact]
+    public void Merge_ReplayFlushUsesRunningCount()
+    {
+        const int bins = 10;
+        RunningStatistics.EmpiricalCdf sequential = new(bins);
+        RunningStatistics.EmpiricalCdf first = new(bins);
+        RunningStatistics.EmpiricalCdf second = new(bins);
+
+        for (var v = 1; v <= 22; v++)
+        {
+            sequential.Fit(v);
+            if (v <= 13) first.Fit(v);
+            else second.Fit(v);
+        }
+
+        first.Merge(second);
+
+        Assert.Equal(22, first.Nobs);
+        Assert.Equal(9, second.Nobs);
+        Utils.AssertIsApproximate(10.5, sequential.Quantile(0.5), 0);
+        Utils.AssertIsApproximate(sequential.Quantile(0.5), first.Quantile(0.5), 0);
+    }
+
+    // InexactMerge must also use the count reached at each replay flush. Here the
+    // source has 39 observations on 20 bins, so its 19-value tail fills one
+    // receiver window and part of the next. The two flushes use counts 40 and 50,
+    // not the final count 52.
+    [Fact]
+    public void InexactMerge_ReplayFlushUsesRunningCount()
+    {
+        RunningStatistics.EmpiricalCdf receiver = new(10);
+        for (var v = 1; v <= 13; v++)
+        {
+            receiver.Fit(v);
+        }
+
+        RunningStatistics.EmpiricalCdf source = new(20);
+        for (var v = 101; v <= 139; v++)
+        {
+            source.Fit(v);
+        }
+
+        receiver.InexactMerge(source);
+
+        Assert.Equal(52, receiver.Nobs);
+        Utils.AssertIsApproximate(71.15, receiver.Quantile(0.25), 1e-9);
+        Utils.AssertIsApproximate(96.3, receiver.Quantile(0.5), 1e-9);
+        Utils.AssertIsApproximate(100.05, receiver.Quantile(0.75), 1e-9);
+    }
+
+    // The receiver's partial window must survive an InexactMerge whose source has a
+    // flushed count that is not a multiple of the receiver's bin count. Here the
+    // receiver has 3 partial observations on 10 bins and the 6-bin source has 18
+    // flushed observations plus 2 in its tail. The tail must start at receiver slot
+    // 3, not at (33 - 2) % 10 = 1, and must leave the cursor at slot 5. Five fits
+    // then close the window. With the cursor at slot 5 those high values flush and
+    // lift the median from about 72 up to about 200; with the wrong slot the flush
+    // waits for seven fits and the median stays near 72.
+    [Fact]
+    public void InexactMerge_ReplayStartsAtReceiverWindowPosition()
+    {
+        RunningStatistics.EmpiricalCdf receiver = new(10);
+        for (var v = 1; v <= 13; v++)
+        {
+            receiver.Fit(v);
+        }
+
+        RunningStatistics.EmpiricalCdf source = new(6);
+        for (var v = 101; v <= 120; v++)
+        {
+            source.Fit(v);
+        }
+
+        receiver.InexactMerge(source);
+
+        Assert.Equal(33, receiver.Nobs);
+        var before = receiver.Quantile(0.5);
+        Utils.AssertIsApproximate(72.35714285714286, before, 1e-9);
+
+        for (var v = 1001; v <= 1005; v++)
+        {
+            receiver.Fit(v);
+        }
+
+        Assert.Equal(38, receiver.Nobs);
+        var after = receiver.Quantile(0.5);
+        Assert.True(after > 150,
+                    PropertyHelpers.Describe("the replayed cursor must let five fits close the window", before, after));
+    }
+
     private static double MinOf(List<double> values, List<double> more)
     {
         var min = double.PositiveInfinity;

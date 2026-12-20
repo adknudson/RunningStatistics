@@ -417,6 +417,93 @@ public partial class TestCauchy
         }
     }
 
+    // Cauchy.Merge delegates to EmpiricalCdf.Merge. The merge must match a
+    // sequentially fitted Cauchy when the source's tail closes the receiver's window
+    // before the tail ends: 10 bins, 13 observations in the receiver, 9 in the source.
+    [Fact]
+    public void Gate_CauchyMergeReplayFlushUsesRunningCount()
+    {
+        const int bins = 10;
+        RunningStatistics.Cauchy sequential = new(bins);
+        RunningStatistics.Cauchy first = new(bins);
+        RunningStatistics.Cauchy second = new(bins);
+
+        for (var v = 1; v <= 22; v++)
+        {
+            sequential.Fit(v);
+            if (v <= 13) first.Fit(v);
+            else second.Fit(v);
+        }
+
+        first.Merge(second);
+
+        Assert.Equal(22, first.Nobs);
+        Utils.AssertIsApproximate(10.5, sequential.Location, 0);
+        Utils.AssertIsApproximate(sequential.Location, first.Location, 0);
+    }
+
+    // Cauchy.InexactMerge delegates to EmpiricalCdf.InexactMerge. The 20-bin source
+    // has a 19-value tail, so the replay closes two windows. Each flush must use the
+    // count reached at that flush, 40 and 50, not the final count 52.
+    [Fact]
+    public void Gate_CauchyInexactMergeReplayFlushUsesRunningCount()
+    {
+        RunningStatistics.Cauchy receiver = new(10);
+        for (var v = 1; v <= 13; v++)
+        {
+            receiver.Fit(v);
+        }
+
+        RunningStatistics.Cauchy source = new(20);
+        for (var v = 101; v <= 139; v++)
+        {
+            source.Fit(v);
+        }
+
+        receiver.InexactMerge(source);
+
+        Assert.Equal(52, receiver.Nobs);
+        Utils.AssertIsApproximate(96.3, receiver.Location, 1e-9);
+        Utils.AssertIsApproximate(14.45, receiver.Scale, 1e-9);
+    }
+
+    // The receiver's partial window must survive a Cauchy.InexactMerge whose source
+    // has a flushed count that is not a multiple of the receiver's bin count. The
+    // receiver's 10-bin stream leaves 3 partial observations and the 6-bin source
+    // has 18 flushed observations plus 2 in its tail, so the cursor must end at
+    // slot 5 and five more fits must close the window.
+    [Fact]
+    public void Gate_CauchyInexactMergeReplayStartsAtReceiverWindowPosition()
+    {
+        RunningStatistics.Cauchy receiver = new(10);
+        for (var v = 1; v <= 13; v++)
+        {
+            receiver.Fit(v);
+        }
+
+        RunningStatistics.Cauchy source = new(6);
+        for (var v = 101; v <= 120; v++)
+        {
+            source.Fit(v);
+        }
+
+        receiver.InexactMerge(source);
+
+        Assert.Equal(33, receiver.Nobs);
+        var before = receiver.Location;
+        Utils.AssertIsApproximate(72.35714285714286, before, 1e-9);
+
+        for (var v = 1001; v <= 1005; v++)
+        {
+            receiver.Fit(v);
+        }
+
+        Assert.Equal(38, receiver.Nobs);
+        var after = receiver.Location;
+        Assert.True(after > 150,
+                    PropertyHelpers.Describe("the replayed cursor must let five fits close the window", before, after));
+    }
+
     // The numeric convention: too few observations read NaN, they do not throw.
     // Under a full flush the location, the scale and the whole distribution
     // surface follow the undefined quantiles through their NaN. A NaN query on
